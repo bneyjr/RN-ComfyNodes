@@ -11,7 +11,7 @@ sys.path.insert(0, os.environ.get("COMFYUI_ROOT", "/app"))
 import torch
 from PIL import Image
 
-sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "path_io")))
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
 import importlib
 import save_image_fixed_path as mod
 importlib.reload(mod)

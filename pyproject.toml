@@ -1,0 +1,13 @@
+[project]
+name = "rn-comfynodes"
+description = "Custom nodes for ComfyUI: 8mm/Super-8 film restoration pack, CustomLength length-tag parser, MiniMax H3 reference-to-video prompt-socket clone, and fixed-path image I/O"
+version = "1.0.0"
+license = { file = "LICENSE" }
+dependencies = []
+
+[project.urls]
+Repository = "https://github.com/bneyjr/RN-ComfyNodes"
+
+[tool.comfy]
+PublisherId = ""  # filled after the registry publisher is created
+DisplayName = "RN-ComfyNodes"

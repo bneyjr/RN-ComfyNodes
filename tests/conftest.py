@@ -8,6 +8,5 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-for rel in ("test_only", "../film_restore", "../custom_length",
-            "../mm_h3_ref_socket", "../path_io"):
+for rel in ("test_only", ".."):
     sys.path.insert(0, os.path.normpath(os.path.join(HERE, rel)))

@@ -15,7 +15,7 @@ import torch
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 sys.path.insert(0, os.path.join(HERE, "test_only"))
-sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "film_restore")))
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
 import film_restore as fr  # noqa: E402
 
 NODE = fr.FilmDecimate()

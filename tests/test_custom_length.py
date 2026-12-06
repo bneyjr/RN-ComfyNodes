@@ -3,7 +3,7 @@ import importlib.util
 import os
 import sys
 
-_NODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "custom_length", "custom_length.py")
+_NODE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "custom_length.py")
 spec = importlib.util.spec_from_file_location("custom_length", os.path.normpath(_NODE))
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)

@@ -6,28 +6,32 @@ pipeline-friendly image I/O.
 
 ## What's inside
 
-| Pack | Nodes | What it does |
+| Module | Nodes | What it does |
 |---|---|---|
-| [`film_restore/`](film_restore/) | FilmDecimate, FilmIlluminationFix, FilmBlobRemove, FilmStabilize, FilmDirtRemove, FilmScratchRemove, FilmBandRemove | Full restoration chain for captured film: duplicate-frame decimation, illumination/flicker fix, persistent-optics-dirt removal, gate-drift stabilization, temporal dirt repair, scratch-line removal, electrical-noise-band removal. |
-| [`film_restore_note/`](film_restore_note/) | FilmNote | UI companion for film_restore: a Note node with **per-note font size + italic** (stock notes have one global size). |
-| [`custom_length/`](custom_length/) | CustomLength | Reads a length tag out of prompt text (`[Length] 7.2S`, `(Length) 172 frames`, ...) and outputs exact `seconds` / grid-aligned `frames` for the video node. |
-| [`mm_h3_ref_socket/`](mm_h3_ref_socket/) | MiniMaxH3ReferenceToVideoSocket | Clone of the stock **MiniMax H3 Reference to Video** node with `prompt` as a wireable STRING socket, plus **absolute `<Picture N>` binding** (tags bind by ref slot number, not position). |
-| [`path_io/`](path_io/) | LoadImagePathFresh, SaveImageFixedPath | Load/save image batches at **explicit full paths**: fixed-path saving for watch folders and external pipelines, and cache-safe re-loading that always picks up file changes. |
+| [`film_restore.py`](film_restore.py) | FilmDecimate, FilmIlluminationFix, FilmBlobRemove, FilmStabilize, FilmDirtRemove, FilmScratchRemove, FilmBandRemove | Full restoration chain for captured film: duplicate-frame decimation, illumination/flicker fix, persistent-optics-dirt removal, gate-drift stabilization, temporal dirt repair, scratch-line removal, electrical-noise-band removal. |
+| [`web/`](web/) | FilmNote | UI companion for film_restore: a Note node with **per-note font size + italic** (stock notes have one global size). |
+| [`custom_length.py`](custom_length.py) | CustomLength | Reads a length tag out of prompt text (`[Length] 7.2S`, `(Length) 172 frames`, ...) and outputs exact `seconds` / grid-aligned `frames` for the video node. |
+| [`mm_h3_ref_to_video_socket.py`](mm_h3_ref_to_video_socket.py) | MiniMaxH3ReferenceToVideoSocket | Clone of the stock **MiniMax H3 Reference to Video** node with `prompt` as a wireable STRING socket, plus **absolute `<Picture N>` binding** (tags bind by ref slot number, not position). |
+| [`load_image_path_fresh.py`](load_image_path_fresh.py) / [`save_image_fixed_path.py`](save_image_fixed_path.py) | LoadImagePathFresh, SaveImageFixedPath | Load/save image batches at **explicit full paths**: fixed-path saving for watch folders and external pipelines, and cache-safe re-loading that always picks up file changes. |
 
-Each folder is an **independent pack** - install only what you need.
+The repository is **one installable pack** - everything loads together.
 
 ## Install
 
-1. Copy the pack folder(s) you want into ComfyUI's `custom_nodes/` directory, e.g.
-   ```bash
-   cd /path/to/ComfyUI/custom_nodes
-   git clone https://github.com/bneyjr/RN-ComfyNodes.git
-   cp -r RN-ComfyNodes/film_restore RN-ComfyNodes/custom_length .   # ...any packs you want
-   ```
-   (Windows/ComfyUI Desktop: the default is
-   `%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Installs\ComfyUI\ComfyUI\custom_nodes`.)
-2. **Fully restart ComfyUI** - custom nodes load only at boot.
-3. Verify: right-click the canvas → *Add Node* → the pack's category (`film_restore`, `custom_length`, ...).
+**ComfyUI Manager / Registry** (easiest): search "RN-ComfyNodes" in the Manager's node
+browser and install (registry id `rn-comfynodes`).
+
+**Manual**: clone the repo into your `custom_nodes/` directory and restart ComfyUI:
+```bash
+cd /path/to/ComfyUI/custom_nodes
+git clone https://github.com/bneyjr/RN-ComfyNodes.git
+```
+(Windows/ComfyUI Desktop: the default is
+`%LOCALAPPDATA%\Comfy-Desktop\ComfyUI-Installs\ComfyUI\ComfyUI\custom_nodes`.)
+
+Custom nodes load only at boot - **fully restart ComfyUI** after installing.
+Verify: right-click the canvas → *Add Node* → the categories
+(`film_restore`, `custom_length`, ...).
 
 No extra pip dependencies beyond ComfyUI itself (torch/numpy/PIL).
 

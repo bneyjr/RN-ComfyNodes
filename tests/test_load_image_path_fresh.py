@@ -7,7 +7,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.environ.get("COMFYUI_ROOT", "/app"))
-sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..", "path_io")))
+sys.path.insert(0, os.path.normpath(os.path.join(HERE, "..")))
 
 import numpy as np
 import torch
