@@ -1,0 +1,695 @@
+{
+  "last_node_id": 15,
+  "last_link_id": 13,
+  "nodes": [
+    {
+      "id": 1,
+      "type": "FilmNote",
+      "title": "INSTALL - one-time setup",
+      "pos": [
+        -700,
+        -300
+      ],
+      "size": [
+        442,
+        311
+      ],
+      "flags": {},
+      "order": 0,
+      "mode": 0,
+      "properties": {
+        "text": "FILM RESTORE PACK - INSTALL (one-time)\n\n1. Get film_restore.py from this repository (film_restore/film_restore.py).\n\n2. Copy it into ComfyUI's custom_nodes folder.\n   ComfyUI Desktop default (PowerShell):\n   Copy-Item <repo>\\film_restore\\film_restore.py \"$env:LOCALAPPDATA\\Comfy-Desktop\\ComfyUI-Installs\\ComfyUI\\ComfyUI\\custom_nodes\\film_restore.py\"\n   (or: git clone this repo and copy the film_restore folder in)\n\n3. Fully QUIT ComfyUI from the tray and relaunch it\n   (custom nodes only load at boot).\n\n4. Verify: right-click canvas -> Add Node -> film_restore ->\n   you should see the six Film nodes.\n\nWORKFLOW WIRING (this template)\n- The Film DECIMATE 'images' input is intentionally\n  UNWIRED: connect the IMAGE batch output of your existing\n  video -> frames -> crop chain there.\n- WHY DECIIMATE: the camera films a 16-18 fps projector at\n  48-60 fps, so every film frame is captured 2-4 times in\n  irregular runs. Playing every captured frame looks jerky\n  no matter the combine rate. Decimate keeps the first\n  stable frame of each run; then set the video-combine\n  frame rate to the film's true speed (16 fps standard-8,\n  18 fps Super-8).\n- BEST PATH - LEADER CALIBRATION: capture a few frames\n  of blank film leader (or the projector light with no\n  film) with the SAME capture setup. Load them as an\n  IMAGE batch and wire into the illumination node's\n  'reference' input (node is preset to mode=reference).\n  The node then divides by the MEASURED illumination\n  field - exact, no guessing, handles broad gradients\n  that estimation cannot. Falls back to corner_vignette\n  automatically if reference is unwired.\n- ORDER MATTERS:\n  0. DECIIMATE first - one frame per film frame (duplicate\n     frames also blind the dirt/blob gates below).\n  1. ILLUMINATION FIX runs next - exposure flicker\n     breaks the blob node's flatness gate and inflates\n     the dirt node's deviation gate, so fix it before\n     anything else looks at the pixels.\n  2. BLOB REMOVE before STABILIZE.\n  3. STABILIZE -> BAND REMOVE -> DIRT -> SCRATCH -> save.\n     (Band Remove kills camera-side electrical noise bands\n     after stabilization aligns the frames for its temporal\n     statistics.)\n- The field + three mask previews show exactly what each\n  node touched - use them to tune thresholds.\n- Detection is per batch: feed chunks of the reel\n  (e.g. 300-1000 frames).",
+        "nested": false,
+        "fontSize": 8,
+        "italic": true
+      },
+      "widgets_values": [
+        "FILM RESTORE PACK - INSTALL (one-time)\n\n1. Get film_restore.py from this repository (film_restore/film_restore.py).\n\n2. Copy it into ComfyUI's custom_nodes folder.\n   ComfyUI Desktop default (PowerShell):\n   Copy-Item <repo>\\film_restore\\film_restore.py \"$env:LOCALAPPDATA\\Comfy-Desktop\\ComfyUI-Installs\\ComfyUI\\ComfyUI\\custom_nodes\\film_restore.py\"\n   (or: git clone this repo and copy the film_restore folder in)\n\n3. Fully QUIT ComfyUI from the tray and relaunch it\n   (custom nodes only load at boot).\n\n4. Verify: right-click canvas -> Add Node -> film_restore ->\n   you should see the six Film nodes.\n\nWORKFLOW WIRING (this template)\n- The Film DECIMATE 'images' input is intentionally\n  UNWIRED: connect the IMAGE batch output of your existing\n  video -> frames -> crop chain there.\n- WHY DECIIMATE: the camera films a 16-18 fps projector at\n  48-60 fps, so every film frame is captured 2-4 times in\n  irregular runs. Playing every captured frame looks jerky\n  no matter the combine rate. Decimate keeps the first\n  stable frame of each run; then set the video-combine\n  frame rate to the film's true speed (16 fps standard-8,\n  18 fps Super-8).\n- BEST PATH - LEADER CALIBRATION: capture a few frames\n  of blank film leader (or the projector light with no\n  film) with the SAME capture setup. Load them as an\n  IMAGE batch and wire into the illumination node's\n  'reference' input (node is preset to mode=reference).\n  The node then divides by the MEASURED illumination\n  field - exact, no guessing, handles broad gradients\n  that estimation cannot. Falls back to corner_vignette\n  automatically if reference is unwired.\n- ORDER MATTERS:\n  0. DECIIMATE first - one frame per film frame (duplicate\n     frames also blind the dirt/blob gates below).\n  1. ILLUMINATION FIX runs next - exposure flicker\n     breaks the blob node's flatness gate and inflates\n     the dirt node's deviation gate, so fix it before\n     anything else looks at the pixels.\n  2. BLOB REMOVE before STABILIZE.\n  3. STABILIZE -> BAND REMOVE -> DIRT -> SCRATCH -> save.\n     (Band Remove kills camera-side electrical noise bands\n     after stabilization aligns the frames for its temporal\n     statistics.)\n- The field + three mask previews show exactly what each\n  node touched - use them to tune thresholds.\n- Detection is per batch: feed chunks of the reel\n  (e.g. 300-1000 frames).",
+        8,
+        true
+      ]
+    },
+    {
+      "id": 2,
+      "type": "FilmNote",
+      "title": "KNOB GUIDE - all six nodes",
+      "pos": [
+        -700,
+        120
+      ],
+      "size": [
+        442,
+        803
+      ],
+      "flags": {},
+      "order": 1,
+      "mode": 0,
+      "properties": {
+        "text": "FILM RESTORE PACK - KNOB GUIDE\n\n== Film Decimate (drop duplicate captures) ==\n- new_frame_threshold (0.01): a frame is NEW when it\n  differs from the last KEPT frame by more than this.\n  Lower keeps more frames. Slow-motion scenes need\n  ~0.01; busy scenes run fine at 0.04.\n- settle_threshold (0.008): a new frame is committed\n  only once its successor is this similar - skips\n  shutter-blend frames.\n- settle_lookahead (4): frames to scan for the settled\n  exposure after a transition.\n- analysis_scale (480): decision resolution. Output\n  pixels are NEVER modified - only selected.\n- After this node, set the video-combine frame rate\n  to the film's true speed: 16 fps standard-8,\n  18 fps Super-8.\n\n== Film Illumination Fix (field + flicker) ==\n- mode: reference (best - wire blank leader frames\n  into the 'reference' input; divides by the MEASURED\n  illumination field, exact for broad gradients).\n  corner_vignette fits an analytic radial falloff at\n  the frame corners ONLY (no leader available).\n  full_field divides by the whole estimated field -\n  WARNING: on mostly-static footage it flattens the\n  scene's own shading (washed-out look). Use it only\n  for a true mid-frame hotspot.\n- min_corner_depth (0.08): corners with shallower\n  falloff than this are left alone.\n- strength (1.0): how much of the correction to apply.\n- field_scale (0.30): smoothing scale of the field\n  estimate.\n- temporal_smooth (15): frames averaged for the field\n  + flicker reference.\n- flicker_fix (true) / flicker_strength (0.8): per-frame\n  exposure wobble correction; 1.0 = full removal.\n- per_channel (false): per-RGB channel field\n  (full_field mode only; can shift content colors).\n\n== Film Blob Remove (persistent) ==\n- max_blob_size (8): blobs wider/taller than ~2x this\n  are treated as content. Raise for big grime smears.\n- contrast (0.06): blob vs local background difference.\n  Lower catches fainter dirt, but flags more content.\n- min_persistence (0.85): a defect must appear at the\n  SAME position in >= this fraction of frames. Real\n  lens/gate dirt is 1.0; content drifting under pan\n  is ~0.5-0.7.\n- max_flicker (0.06): defects are temporally FLAT.\n  Pixels that flicker more than this are content.\n- detect (both): bright, dark, or both.\n- fill (auto): temporal pixels from aligned neighbor\n  frames where the weave lets them escape the defect;\n  spatial grain-matched diffusion where it cannot.\n\n  (scratch docs continued)\n- edge_tolerance (0.03): FULL-EXTENT gate - a line only\n  counts as a scratch if it reaches BOTH the top and the\n  bottom frame edge (within this fraction of the frame).\n  Real emulsion scratches cross the entire frame; poles,\n  posts and sign edges start/stop mid-frame and are\n  ignored. Set >= 0.45 to disable the gate.\n\n== Film Band Remove (electrical noise) ==\n- temporal_radius (2): window for the temporal median\n  the noise deviation is measured against.\n- band_factor (2.2): a row is IN the band when its row\n  noise energy (median over x of the pixel temporal\n  deviation) exceeds this multiple of the frame's grain\n  floor. Electrical noise flickers with its whole row;\n  film grain flickers alone - that is the discriminator.\n- noise_threshold (0.008): pixels deviating less than\n  this are left alone (protects grain inside the band).\n- max_correction (0.08): per-pixel correction clamp.\n- The repair subtracts each pixel's temporal deviation\n  inside band rows, SKIPPING deviations that persist\n  in the same direction in both temporal neighbors\n  (that is content motion, not noise). Measured on the\n  real capture: 73% of the band's excess flicker energy\n  removed, grain outside the band bit-exact.\n- band_mask output: intensity map of applied corrections\n  (bright = strong correction) - preview it.\n\n== Film Gate Drift Stabilize ==\n- smoothing_frames (15): low-pass width on the drift\n  trajectory. Raise to 21-31 if weave survives.\n- max_correction (32): per-frame px clamp (safety).\n- cut_threshold (64): a jump bigger than this (or a\n  frame that doesn't match at all) = SPLICE -> new\n  trajectory starts, the splice is never 'corrected'.\n- min_drift (1.5 px): a segment that never drifts this\n  far is left untouched. Lower (0.8-1.0) for fine 8mm\n  weave.\n- border: zoom = ONE uniform zoom for the whole clip\n  covers exposed edges (default). crop = trims a margin\n  instead. replicate = edge smear (usually worst).\n\n== Film Dirt Remove (temporal) ==\n- temporal_radius (2): compares frame t against t+/-2.\n  Raise to 3 for dense dirt.\n- deviation_threshold (0.10): how far from the temporal\n  median a pixel must be to count as dirt. RAISE if the\n  whole image goes soft.\n- consistency_threshold (0.05): how well neighbor frames\n  must agree. RAISE if moving subjects get damaged.\n- max_defect_size (32): blobs larger than this are kept\n  as content.\n\n== Film Scratch Remove (lines) ==\n- direction (vertical): orientation of the line.\n- contrast (0.055): line-vs-local-background difference.\n  Lower catches fainter scratches.\n- max_line_width (3): only hairline-thin lines count.\n  Raise to 5 if your footage has gate weave (a wobbling\n  line smears wider than 3px) - but fence planks, pickets\n  and other thin repeated content are then at risk.\n- min_length (32): minimum line length.\n- max_chroma (0.06): COLOR gate - a scratch is a\n  brightness-only defect; a line whose chroma exceeds\n  its local background by more than this is real content\n  (a painted pole, blue-marked post). 0.5 = off.\n- max_tilt (0.06): VERTICALITY gate - scratches run\n  dead-vertical along the film travel; lines tilted more\n  than this per row are content (leaning poles, cables).\n  0.5 = off.\n- protect_mask (optional input): paint a mask over any\n  region the detector should never touch. Mask > 0.5\n  = excluded.\n- pad (1) / smooth (2): fill blending across the line.\n\nORDER: Illumination -> Blob -> Stabilize -> Dirt ->\nScratch. The previews tell the truth - check the field\nand mask outputs before trusting the repaired output.",
+        "nested": false,
+        "fontSize": 8,
+        "italic": true
+      },
+      "widgets_values": [
+        "FILM RESTORE PACK - KNOB GUIDE\n\n== Film Decimate (drop duplicate captures) ==\n- new_frame_threshold (0.01): a frame is NEW when it\n  differs from the last KEPT frame by more than this.\n  Lower keeps more frames. Slow-motion scenes need\n  ~0.01; busy scenes run fine at 0.04.\n- settle_threshold (0.008): a new frame is committed\n  only once its successor is this similar - skips\n  shutter-blend frames.\n- settle_lookahead (4): frames to scan for the settled\n  exposure after a transition.\n- analysis_scale (480): decision resolution. Output\n  pixels are NEVER modified - only selected.\n- After this node, set the video-combine frame rate\n  to the film's true speed: 16 fps standard-8,\n  18 fps Super-8.\n\n== Film Illumination Fix (field + flicker) ==\n- mode: reference (best - wire blank leader frames\n  into the 'reference' input; divides by the MEASURED\n  illumination field, exact for broad gradients).\n  corner_vignette fits an analytic radial falloff at\n  the frame corners ONLY (no leader available).\n  full_field divides by the whole estimated field -\n  WARNING: on mostly-static footage it flattens the\n  scene's own shading (washed-out look). Use it only\n  for a true mid-frame hotspot.\n- min_corner_depth (0.08): corners with shallower\n  falloff than this are left alone.\n- strength (1.0): how much of the correction to apply.\n- field_scale (0.30): smoothing scale of the field\n  estimate.\n- temporal_smooth (15): frames averaged for the field\n  + flicker reference.\n- flicker_fix (true) / flicker_strength (0.8): per-frame\n  exposure wobble correction; 1.0 = full removal.\n- per_channel (false): per-RGB channel field\n  (full_field mode only; can shift content colors).\n\n== Film Blob Remove (persistent) ==\n- max_blob_size (8): blobs wider/taller than ~2x this\n  are treated as content. Raise for big grime smears.\n- contrast (0.06): blob vs local background difference.\n  Lower catches fainter dirt, but flags more content.\n- min_persistence (0.85): a defect must appear at the\n  SAME position in >= this fraction of frames. Real\n  lens/gate dirt is 1.0; content drifting under pan\n  is ~0.5-0.7.\n- max_flicker (0.06): defects are temporally FLAT.\n  Pixels that flicker more than this are content.\n- detect (both): bright, dark, or both.\n- fill (auto): temporal pixels from aligned neighbor\n  frames where the weave lets them escape the defect;\n  spatial grain-matched diffusion where it cannot.\n\n  (scratch docs continued)\n- edge_tolerance (0.03): FULL-EXTENT gate - a line only\n  counts as a scratch if it reaches BOTH the top and the\n  bottom frame edge (within this fraction of the frame).\n  Real emulsion scratches cross the entire frame; poles,\n  posts and sign edges start/stop mid-frame and are\n  ignored. Set >= 0.45 to disable the gate.\n\n== Film Band Remove (electrical noise) ==\n- temporal_radius (2): window for the temporal median\n  the noise deviation is measured against.\n- band_factor (2.2): a row is IN the band when its row\n  noise energy (median over x of the pixel temporal\n  deviation) exceeds this multiple of the frame's grain\n  floor. Electrical noise flickers with its whole row;\n  film grain flickers alone - that is the discriminator.\n- noise_threshold (0.008): pixels deviating less than\n  this are left alone (protects grain inside the band).\n- max_correction (0.08): per-pixel correction clamp.\n- The repair subtracts each pixel's temporal deviation\n  inside band rows, SKIPPING deviations that persist\n  in the same direction in both temporal neighbors\n  (that is content motion, not noise). Measured on the\n  real capture: 73% of the band's excess flicker energy\n  removed, grain outside the band bit-exact.\n- band_mask output: intensity map of applied corrections\n  (bright = strong correction) - preview it.\n\n== Film Gate Drift Stabilize ==\n- smoothing_frames (15): low-pass width on the drift\n  trajectory. Raise to 21-31 if weave survives.\n- max_correction (32): per-frame px clamp (safety).\n- cut_threshold (64): a jump bigger than this (or a\n  frame that doesn't match at all) = SPLICE -> new\n  trajectory starts, the splice is never 'corrected'.\n- min_drift (1.5 px): a segment that never drifts this\n  far is left untouched. Lower (0.8-1.0) for fine 8mm\n  weave.\n- border: zoom = ONE uniform zoom for the whole clip\n  covers exposed edges (default). crop = trims a margin\n  instead. replicate = edge smear (usually worst).\n\n== Film Dirt Remove (temporal) ==\n- temporal_radius (2): compares frame t against t+/-2.\n  Raise to 3 for dense dirt.\n- deviation_threshold (0.10): how far from the temporal\n  median a pixel must be to count as dirt. RAISE if the\n  whole image goes soft.\n- consistency_threshold (0.05): how well neighbor frames\n  must agree. RAISE if moving subjects get damaged.\n- max_defect_size (32): blobs larger than this are kept\n  as content.\n\n== Film Scratch Remove (lines) ==\n- direction (vertical): orientation of the line.\n- contrast (0.055): line-vs-local-background difference.\n  Lower catches fainter scratches.\n- max_line_width (3): only hairline-thin lines count.\n  Raise to 5 if your footage has gate weave (a wobbling\n  line smears wider than 3px) - but fence planks, pickets\n  and other thin repeated content are then at risk.\n- min_length (32): minimum line length.\n- max_chroma (0.06): COLOR gate - a scratch is a\n  brightness-only defect; a line whose chroma exceeds\n  its local background by more than this is real content\n  (a painted pole, blue-marked post). 0.5 = off.\n- max_tilt (0.06): VERTICALITY gate - scratches run\n  dead-vertical along the film travel; lines tilted more\n  than this per row are content (leaning poles, cables).\n  0.5 = off.\n- protect_mask (optional input): paint a mask over any\n  region the detector should never touch. Mask > 0.5\n  = excluded.\n- pad (1) / smooth (2): fill blending across the line.\n\nORDER: Illumination -> Blob -> Stabilize -> Dirt ->\nScratch. The previews tell the truth - check the field\nand mask outputs before trusting the repaired output.",
+        8,
+        true
+      ]
+    },
+    {
+      "id": 3,
+      "type": "FilmIlluminationFix",
+      "pos": [
+        0,
+        -60
+      ],
+      "size": [
+        340,
+        320
+      ],
+      "flags": {},
+      "order": 3,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 10
+        },
+        {
+          "name": "reference",
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            1
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "illum_field",
+          "type": "IMAGE",
+          "links": [
+            6
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FilmIlluminationFix"
+      },
+      "widgets_values": [
+        "reference",
+        0.08,
+        1.0,
+        0.3,
+        15,
+        true,
+        0.8,
+        false,
+        true
+      ]
+    },
+    {
+      "id": 4,
+      "type": "FilmBlobRemove",
+      "pos": [
+        400,
+        -60
+      ],
+      "size": [
+        340,
+        380
+      ],
+      "flags": {},
+      "order": 4,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 1
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            2
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "blob_mask",
+          "type": "IMAGE",
+          "links": [
+            7
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FilmBlobRemove"
+      },
+      "widgets_values": [
+        8,
+        0.06,
+        0.85,
+        0.06,
+        "both",
+        2,
+        "auto",
+        2,
+        1,
+        1.0,
+        true
+      ]
+    },
+    {
+      "id": 5,
+      "type": "FilmStabilize",
+      "pos": [
+        800,
+        -60
+      ],
+      "size": [
+        340,
+        320
+      ],
+      "flags": {},
+      "order": 5,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 2
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            11
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FilmStabilize"
+      },
+      "widgets_values": [
+        15,
+        32,
+        64,
+        "bilinear",
+        "zoom",
+        2,
+        3,
+        1.5,
+        1.0,
+        true
+      ]
+    },
+    {
+      "id": 6,
+      "type": "FilmDirtRemove",
+      "pos": [
+        1200,
+        -60
+      ],
+      "size": [
+        340,
+        340
+      ],
+      "flags": {},
+      "order": 7,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 12
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            4
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "defect_mask",
+          "type": "IMAGE",
+          "links": [
+            8
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FilmDirtRemove"
+      },
+      "widgets_values": [
+        2,
+        0.1,
+        0.05,
+        32,
+        2,
+        1,
+        "global_phase",
+        1.0,
+        true
+      ]
+    },
+    {
+      "id": 7,
+      "type": "FilmScratchRemove",
+      "pos": [
+        1600,
+        -60
+      ],
+      "size": [
+        340,
+        320
+      ],
+      "flags": {},
+      "order": 8,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 4
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            5
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "scratch_mask",
+          "type": "IMAGE",
+          "links": [
+            9
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FilmScratchRemove"
+      },
+      "widgets_values": [
+        "vertical",
+        0.055,
+        5,
+        32,
+        1,
+        2,
+        "both",
+        1.0,
+        0.06,
+        0.06,
+        0.03
+      ]
+    },
+    {
+      "id": 8,
+      "type": "PreviewImage",
+      "title": "Preview - repaired frames",
+      "pos": [
+        2000,
+        -60
+      ],
+      "size": [
+        300,
+        250
+      ],
+      "flags": {},
+      "order": 9,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 5
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 9,
+      "type": "PreviewImage",
+      "title": "Preview - illumination field (QC)",
+      "pos": [
+        0,
+        420
+      ],
+      "size": [
+        300,
+        250
+      ],
+      "flags": {},
+      "order": 10,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 6
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 10,
+      "type": "PreviewImage",
+      "title": "Preview - blob mask (QC)",
+      "pos": [
+        400,
+        420
+      ],
+      "size": [
+        300,
+        250
+      ],
+      "flags": {},
+      "order": 11,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 7
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 11,
+      "type": "PreviewImage",
+      "title": "Preview - dirt mask (QC)",
+      "pos": [
+        1200,
+        420
+      ],
+      "size": [
+        300,
+        250
+      ],
+      "flags": {},
+      "order": 12,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 8
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 12,
+      "type": "PreviewImage",
+      "title": "Preview - scratch mask (QC)",
+      "pos": [
+        1600,
+        420
+      ],
+      "size": [
+        300,
+        250
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 9
+        }
+      ],
+      "outputs": [],
+      "properties": {
+        "Node name for S&R": "PreviewImage"
+      },
+      "widgets_values": []
+    },
+    {
+      "id": 13,
+      "type": "FilmDecimate",
+      "pos": [
+        -400,
+        -60
+      ],
+      "size": [
+        0,
+        0
+      ],
+      "flags": {},
+      "order": 2,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": null
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            10
+          ],
+          "slot_index": 0
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FilmDecimate"
+      },
+      "widgets_values": [
+        0.01,
+        0.008,
+        4,
+        480,
+        true
+      ]
+    },
+    {
+      "id": 14,
+      "type": "FilmBandRemove",
+      "pos": [
+        1000,
+        -60
+      ],
+      "size": [
+        0,
+        0
+      ],
+      "flags": {},
+      "order": 6,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 11
+        }
+      ],
+      "outputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "links": [
+            12
+          ],
+          "slot_index": 0
+        },
+        {
+          "name": "band_mask",
+          "type": "IMAGE",
+          "links": [
+            13
+          ],
+          "slot_index": 1
+        }
+      ],
+      "properties": {
+        "Node name for S&R": "FilmBandRemove"
+      },
+      "widgets_values": [
+        2,
+        2.2,
+        0.008,
+        0.08,
+        5,
+        16,
+        1,
+        1.0,
+        true,
+        480
+      ]
+    },
+    {
+      "id": 15,
+      "type": "PreviewImage",
+      "pos": [
+        1000,
+        420
+      ],
+      "size": [
+        0,
+        0
+      ],
+      "flags": {},
+      "order": 13,
+      "mode": 0,
+      "inputs": [
+        {
+          "name": "images",
+          "type": "IMAGE",
+          "link": 13
+        }
+      ],
+      "properties": {},
+      "widgets_values": []
+    }
+  ],
+  "links": [
+    [
+      1,
+      3,
+      0,
+      4,
+      0,
+      "IMAGE"
+    ],
+    [
+      2,
+      4,
+      0,
+      5,
+      0,
+      "IMAGE"
+    ],
+    [
+      11,
+      5,
+      0,
+      14,
+      0,
+      "IMAGE"
+    ],
+    [
+      4,
+      6,
+      0,
+      7,
+      0,
+      "IMAGE"
+    ],
+    [
+      5,
+      7,
+      0,
+      8,
+      0,
+      "IMAGE"
+    ],
+    [
+      6,
+      3,
+      1,
+      9,
+      0,
+      "IMAGE"
+    ],
+    [
+      7,
+      4,
+      1,
+      10,
+      0,
+      "IMAGE"
+    ],
+    [
+      8,
+      6,
+      1,
+      11,
+      0,
+      "IMAGE"
+    ],
+    [
+      9,
+      7,
+      1,
+      12,
+      0,
+      "IMAGE"
+    ],
+    [
+      10,
+      13,
+      0,
+      3,
+      0,
+      "IMAGE"
+    ],
+    [
+      12,
+      14,
+      0,
+      6,
+      0,
+      "IMAGE"
+    ],
+    [
+      13,
+      14,
+      1,
+      15,
+      0,
+      "IMAGE"
+    ]
+  ],
+  "groups": [],
+  "config": {},
+  "extra": {},
+  "version": 0.4
+}
