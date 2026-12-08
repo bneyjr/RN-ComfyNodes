@@ -11,6 +11,7 @@ pipeline-friendly image I/O.
 | [`film_restore.py`](film_restore.py) | FilmDecimate, FilmIlluminationFix, FilmBlobRemove, FilmStabilize, FilmDirtRemove, FilmScratchRemove, FilmBandRemove | Full restoration chain for captured film: duplicate-frame decimation, illumination/flicker fix, persistent-optics-dirt removal, gate-drift stabilization, temporal dirt repair, scratch-line removal, electrical-noise-band removal. |
 | [`web/`](web/) | FilmNote | UI companion for film_restore: a Note node with **per-note font size + italic** (stock notes have one global size). |
 | [`custom_length.py`](custom_length.py) | CustomLength | Reads a length tag out of prompt text (`[Length] 7.2S`, `(Length) 172 frames`, ...) and outputs exact `seconds` / grid-aligned `frames` for the video node. |
+| [`h3_shot_splitter.py`](h3_shot_splitter.py) | H3ShotSplitter | Splits ONE multi-shot MiniMax H3 IDE prompt (`[Length] 30 seconds` + `[Shot N] At MM:SS.mmm` blocks) into per-clip sub-prompts for a chained multi-clip render: ~10 s windows, timestamps re-based, shots in progress carried over, continuation clause injected. |
 | [`mm_h3_ref_to_video_socket.py`](mm_h3_ref_to_video_socket.py) | MiniMaxH3ReferenceToVideoSocket | Clone of the stock **MiniMax H3 Reference to Video** node with `prompt` as a wireable STRING socket, plus **absolute `<Picture N>` binding** (tags bind by ref slot number, not position). |
 | [`load_image_path_fresh.py`](load_image_path_fresh.py) / [`save_image_fixed_path.py`](save_image_fixed_path.py) | LoadImagePathFresh, SaveImageFixedPath | Load/save image batches at **explicit full paths**: fixed-path saving for watch folders and external pipelines, and cache-safe re-loading that always picks up file changes. |
 
@@ -95,6 +96,32 @@ Two things the stock node can't do:
 (autogrow ref slots, execute semantics) is inherited unchanged. Requires a
 ComfyUI build that ships `comfy_extras/nodes_minimax_h3.py`; verified against
 0.44.2 and 0.47.1 stock behavior.
+
+### h3_shot_splitter
+
+One long prompt, many chained clips. Wire the IDE's output into N splitters,
+one per render branch, `window_index` 1..N:
+
+- Reads the **total timeline** from the `[Length]` tag (same grammar as
+  CustomLength) and splits it into windows of about `target_seconds`
+  (30 s at target 10 -> 3 x 10.0 s).
+- Shot blocks (`[Shot 2] At 00:08.000, ...`) are assigned to the window in
+  which they START; a shot still in progress at a cut is carried into the
+  next window re-based to `At 00:00.000` so the continuation clip picks the
+  action up from the previous clip's last frame.
+- Everything else in the prompt (scene, reference images, audio, global
+  directives) passes through verbatim - each window is a complete
+  IDE-format prompt. The length tag is rewritten to the window length.
+- Windows >= 2 get a continuation clause naming `<Picture C>`
+  (`continuation_picture`, default 5) - wire the previous clip's last frame
+  into that ref slot.
+- A prompt no longer than the target passes through **byte-identical**, so
+  the same graph still works for single-clip prompts. Out-of-range
+  `window_index` -> empty prompt + a loud `info` warning (bypass the branch).
+
+Verified on ComfyUI 0.47.1 (unit + live API + frontend load); example chain
+workflow: "H3 Minimax Ref (IDE) Shot Chain" on the render rig's workflow
+library.
 
 ### path_io
 

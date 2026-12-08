@@ -50,7 +50,8 @@ def _load(mod_name):
 
 
 for _m in ("film_restore", "custom_length", "load_image_path_fresh",
-           "save_image_fixed_path", "mm_h3_ref_to_video_socket"):
+           "save_image_fixed_path", "mm_h3_ref_to_video_socket",
+           "h3_shot_splitter"):
     _load(_m)
 
 
