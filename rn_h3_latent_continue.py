@@ -268,6 +268,12 @@ class H3SaveEndingLatent:
             "latent": ("LATENT", {"tooltip": "The tail LATENT from "
                                         "H3ExtractEndingLatent."}),
             "filename": ("STRING", {"default": "h3_tail"}),
+        }, "optional": {
+            "overwrite": ("BOOLEAN", {"default": False, "tooltip":
+                "True = reuse the same filename every run, replacing the "
+                "previous file (chaining: the next run picks it up as its "
+                "start). False = keep every save, auto-incrementing "
+                "name_001, name_002... (archive every clip ending)."}),
         }}
 
     RETURN_TYPES = ("STRING", "LATENT")
@@ -276,7 +282,7 @@ class H3SaveEndingLatent:
     OUTPUT_NODE = True
     CATEGORY = "latent/H3"
 
-    def save(self, latent, filename="h3_tail"):
+    def save(self, latent, filename="h3_tail", overwrite=False):
         video, audio = unbind_av(latent, "H3SaveEndingLatent")
         meta = dict(latent.get(META_KEY) or {})
         if not meta.get("format"):
@@ -293,10 +299,17 @@ class H3SaveEndingLatent:
         d = _output_dir()
         os.makedirs(d, exist_ok=True)
         base = os.path.splitext(os.path.basename(filename or "h3_tail"))[0] or "h3_tail"
-        path, n = os.path.join(d, base + ".safetensors"), 1
-        while os.path.exists(path):
-            path = os.path.join(d, "%s_%03d.safetensors" % (base, n))
-            n += 1
+        path = os.path.join(d, base + ".safetensors")
+        if overwrite:
+            if os.path.exists(path):
+                os.replace(path, path + ".bak")  # last tail stays recoverable
+                print("[H3SaveEndingLatent] overwriting %s (previous kept as "
+                      ".bak)" % (base + ".safetensors"))
+        else:
+            n = 1
+            while os.path.exists(path):
+                path = os.path.join(d, "%s_%03d.safetensors" % (base, n))
+                n += 1
         tensors = {
             "video": video.detach().to(device="cpu").to(torch.float32).contiguous(),
             "audio": audio.detach().to(device="cpu").to(torch.float32).contiguous(),
@@ -325,6 +338,13 @@ class H3LoadEndingLatent:
                 "Files live under output/H3_LATENTS. The dropdown is read "
                 "when the page loaded: press Ctrl+S, refresh the browser "
                 "(F5) and reopen the node to see a file saved after that."}),
+        }, "optional": {
+            "allow_missing": ("BOOLEAN", {"default": False, "tooltip":
+                "True = when the file does not exist yet, emit an EMPTY "
+                "tail instead of failing validation. This is the first-run "
+                "mode of a chain workflow: the fresh clip renders without "
+                "continuation and stores its own ending; every later run "
+                "finds the file and continues from it."}),
         }}
 
     RETURN_TYPES = ("LATENT", "STRING")
@@ -332,8 +352,15 @@ class H3LoadEndingLatent:
     FUNCTION = "load"
     CATEGORY = "latent/H3"
 
-    def load(self, latent_file):
+    def load(self, latent_file, allow_missing=False):
         path = os.path.join(_output_dir(), latent_file)
+        if allow_missing and not os.path.exists(path):
+            out = {META_KEY: {"format": FORMAT_ID, "empty": True}}
+            info = ("no tail file yet (%s) - fresh run, no continuation; "
+                    "render this clip and its ending latent will be saved "
+                    "for the next run to pick up" % latent_file)
+            print("[H3LoadEndingLatent] " + info)
+            return (out, info)
         data = safetensors.torch.load_file(path, device="cpu")
         video, audio = data["video"].to(torch.float32), data["audio"].to(torch.float32)
         meta = {}
@@ -366,8 +393,8 @@ class H3LoadEndingLatent:
         return _file_fingerprint(os.path.join(_output_dir(), latent_file))
 
     @classmethod
-    def VALIDATE_INPUTS(cls, latent_file):
-        if latent_file not in _list_files():
+    def VALIDATE_INPUTS(cls, latent_file, allow_missing=False):
+        if latent_file not in _list_files() and not allow_missing:
             return ("Unknown latent file: %s (saved after the page loaded? "
                     "F5 and reopen the node)" % latent_file)
         return True
@@ -409,6 +436,12 @@ class H3ContinueFromLatent:
     CATEGORY = "latent/H3"
 
     def apply(self, latent, tail, pin_audio=True):
+        tmeta = dict((tail or {}).get(META_KEY) or {})
+        if tmeta.get("empty"):
+            info = ("empty tail (first run of a chain): passing the fresh "
+                    "latent through unchanged, trim 0")
+            print("[H3ContinueFromLatent] " + info)
+            return (latent, 0, info)
         video, audio = unbind_av(latent, "H3ContinueFromLatent")
         tvideo, taudio = unbind_av(tail, "H3ContinueFromLatent (tail)")
         meta = dict(tail.get(META_KEY) or {})

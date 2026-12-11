@@ -215,6 +215,54 @@ check("trim keeps order (frame 12 first)", bool((out_i[0] == imgs[12]).all()))
 check("audio cut 24000 samples", out_a["waveform"].shape[-1] == 24000, str(out_a["waveform"].shape))
 check("trim 0 passthrough", tr.trim(imgs, 0, 24.0, aud)[0].shape[0] == 100)
 
+# ------------------------------------------------- chain mode (IDE folding)
+# Save overwrite: fixed filename, previous tail kept as .bak
+sv2 = mod.H3SaveEndingLatent()
+r1 = sv2.save(tail3, "chain_tail", overwrite=True)
+check("overwrite save 1 -> chain_tail.safetensors",
+      os.path.basename(r1["result"][0]) == "chain_tail.safetensors")
+r2 = sv2.save(tail, "chain_tail", overwrite=True)
+check("overwrite save 2 keeps same filename",
+      os.path.basename(r2["result"][0]) == "chain_tail.safetensors")
+check("previous tail kept as .bak",
+      os.path.exists(os.path.join(tmp, "chain_tail.safetensors.bak")),
+      str(sorted(os.listdir(tmp))))
+check("no auto-increment in overwrite mode",
+      not any(f.startswith("chain_tail_") for f in os.listdir(tmp)))
+r3 = sv2.save(tail, "chain_tail", overwrite=False)
+check("overwrite=False still auto-increments",
+      os.path.basename(r3["result"][0]) == "chain_tail_001.safetensors")
+
+# Load allow_missing: empty-tail marker instead of failure
+ld2 = mod.H3LoadEndingLatent()
+empty_tail, einfo = ld2.load("never_saved.safetensors", allow_missing=True)
+check("allow_missing returns empty marker",
+      (empty_tail.get(mod.META_KEY) or {}).get("empty") is True, str(einfo)[:60])
+check("allow_missing info says fresh run", "fresh run" in einfo)
+check("VALIDATE_INPUTS accepts missing with allow_missing",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS("never_saved.safetensors",
+                                              allow_missing=True) is True)
+check("VALIDATE_INPUTS still rejects missing by default",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS("never_saved.safetensors") is not True)
+try:
+    ld2.load("never_saved.safetensors", allow_missing=False)
+    check("load without allow_missing raises on missing", False)
+except Exception:
+    check("load without allow_missing raises on missing", True)
+
+# Continue passthrough on empty tail: first run of a chain
+freshB, _, _, _ = synth_latent(frames=124)
+outB, trimB, binfo = cont.apply(freshB, empty_tail, True)
+check("empty tail -> trim 0", trimB == 0, str(trimB))
+check("empty tail -> latent unchanged",
+      outB is freshB or bool((outB["samples"].unbind()[0] ==
+                              freshB["samples"].unbind()[0]).all()))
+check("empty tail -> no noise_mask added", "noise_mask" not in outB, binfo[:60])
+
+# and the same Continue still pins a real tail afterwards (chain resumes)
+pinnedC, trimC, _ = cont.apply(freshB, loaded, True)
+check("real tail after empty run still pins (trim 9)", trimC == 9, str(trimC))
+
 # ------------------------------------------------------------- registration
 check("5 nodes registered", set(mod.NODE_CLASS_MAPPINGS) == {
     "H3ExtractEndingLatent", "H3SaveEndingLatent", "H3LoadEndingLatent",
