@@ -49,6 +49,7 @@ delivery cannot mangle the source.
 import hashlib
 import json
 import os
+import re
 import time
 
 import torch
@@ -200,9 +201,23 @@ def _list_files():
 def _file_fingerprint(path):
     try:
         st = os.stat(path)
-        return "%d-%d" % (int(st.st_mtime), st.st_size)
+        return "%d-%d" % (st.st_mtime_ns, st.st_size)
     except OSError:
         return str(time.time())
+
+
+def _next_checkpoint(d, base):
+    """Max existing name_NNN.safetensors id for this chain, +1 (starts at 1)."""
+    pat = re.compile(r"^" + re.escape(base) + r"_(\d{3,})\.safetensors$")
+    n = 0
+    try:
+        for f in os.listdir(d):
+            m = pat.match(f)
+            if m:
+                n = max(n, int(m.group(1)))
+    except OSError:
+        pass
+    return n + 1
 
 
 # --------------------------------------------------------------------- nodes
@@ -274,6 +289,15 @@ class H3SaveEndingLatent:
                 "previous file (chaining: the next run picks it up as its "
                 "start). False = keep every save, auto-incrementing "
                 "name_001, name_002... (archive every clip ending)."}),
+            "update_head": ("BOOLEAN", {"default": False, "tooltip":
+                "CHECKPOINT CHAIN MODE (takes precedence over overwrite). "
+                "True = save as name_NNN.safetensors with N incrementing "
+                "from 1 (nothing is ever lost), then point name.head at "
+                "the new file and append to name.journal. Pair with "
+                "H3LoadEndingLatent chain_name = this filename: normal "
+                "runs follow the head pointer; a rerun sets start_at on "
+                "the Load node to the checkpoint the failed clip started "
+                "from, and the chain rolls forward from there."}),
         }}
 
     RETURN_TYPES = ("STRING", "LATENT")
@@ -282,7 +306,8 @@ class H3SaveEndingLatent:
     OUTPUT_NODE = True
     CATEGORY = "latent/H3"
 
-    def save(self, latent, filename="h3_tail", overwrite=False):
+    def save(self, latent, filename="h3_tail", overwrite=False,
+             update_head=False):
         video, audio = unbind_av(latent, "H3SaveEndingLatent")
         meta = dict(latent.get(META_KEY) or {})
         if not meta.get("format"):
@@ -300,7 +325,12 @@ class H3SaveEndingLatent:
         os.makedirs(d, exist_ok=True)
         base = os.path.splitext(os.path.basename(filename or "h3_tail"))[0] or "h3_tail"
         path = os.path.join(d, base + ".safetensors")
-        if overwrite:
+        ckpt_n = 0
+        if update_head:
+            # checkpoint chain: explicit id name_NNN.safetensors, N = max+1
+            ckpt_n = _next_checkpoint(d, base)
+            path = os.path.join(d, "%s_%03d.safetensors" % (base, ckpt_n))
+        elif overwrite:
             if os.path.exists(path):
                 os.replace(path, path + ".bak")  # last tail stays recoverable
                 print("[H3SaveEndingLatent] overwriting %s (previous kept as "
@@ -318,9 +348,28 @@ class H3SaveEndingLatent:
         header["format"] = meta.get("format", FORMAT_ID)
         safetensors.torch.save_file(tensors, path, metadata=header)
         rel = os.path.join(SAVE_DIRNAME, os.path.basename(path))
-        info = "saved %s: %d video slices (%d px frames), %d audio slices" % (
-            rel, meta.get("video_slices", 0), meta.get("pixel_frames", 0),
-            meta.get("audio_slices", 0))
+        if ckpt_n:
+            # checkpoint chain: update the head pointer + append the journal
+            head_path = os.path.join(d, base + ".head")
+            tmp = head_path + ".tmp"
+            with open(tmp, "w") as f:
+                f.write(os.path.basename(path))
+            os.replace(tmp, head_path)
+            try:
+                with open(os.path.join(d, base + ".journal"), "a") as f:
+                    f.write("%s SAVE checkpoint %03d -> %s\n" % (
+                        time.strftime("%Y-%m-%dT%H:%M:%S"), ckpt_n,
+                        os.path.basename(path)))
+            except Exception as e:  # journal is an aid, never a blocker
+                print("[H3SaveEndingLatent] journal append failed: %s" % e)
+            info = ("saved checkpoint %03d: %s (%d video slices, %d px frames, "
+                    "%d audio slices)" % (ckpt_n, rel,
+                    meta.get("video_slices", 0), meta.get("pixel_frames", 0),
+                    meta.get("audio_slices", 0)))
+        else:
+            info = "saved %s: %d video slices (%d px frames), %d audio slices" % (
+                rel, meta.get("video_slices", 0), meta.get("pixel_frames", 0),
+                meta.get("audio_slices", 0))
         print("[H3SaveEndingLatent] " + info)
         return {"ui": {"text": [rel, info]},
                 "result": (rel, {"samples": pack_av(tensors["video"], tensors["audio"]),
@@ -345,6 +394,19 @@ class H3LoadEndingLatent:
                 "mode of a chain workflow: the fresh clip renders without "
                 "continuation and stores its own ending; every later run "
                 "finds the file and continues from it."}),
+            "chain_name": ("STRING", {"default": "", "tooltip":
+                "CHECKPOINT CHAIN MODE: set to the Save node's filename "
+                "(e.g. h3_ide_chain_tail) to load through the chain head "
+                "pointer instead of the fixed file above. Empty = the "
+                "classic fixed-file behavior."}),
+            "start_at": ("INT", {"default": 0, "min": 0, "tooltip":
+                "0 = follow the head pointer (normal chaining: each queued "
+                "clip picks up whatever the previous clip saved). N > 0 = "
+                "start from checkpoint N (partial-chain RERUN: fix the "
+                "prompt, set this to the checkpoint the failed clip started "
+                "from - clip 5 started from checkpoint 4 - queue the fixed "
+                "clip, then set back to 0 and queue the rest; they roll "
+                "forward from the new checkpoints)."}),
         }}
 
     RETURN_TYPES = ("LATENT", "STRING")
@@ -352,8 +414,45 @@ class H3LoadEndingLatent:
     FUNCTION = "load"
     CATEGORY = "latent/H3"
 
-    def load(self, latent_file, allow_missing=False):
-        path = os.path.join(_output_dir(), latent_file)
+    def load(self, latent_file, allow_missing=False, chain_name="",
+             start_at=0):
+        d = _output_dir()
+        fname = latent_file
+        if chain_name:
+            chain = os.path.splitext(os.path.basename(chain_name))[0]
+            mode = "follow head"
+            if start_at > 0:
+                fname = "%s_%03d.safetensors" % (chain, start_at)
+                mode = "start_at %d" % start_at
+                if not os.path.exists(os.path.join(d, fname)):
+                    raise FileNotFoundError(
+                        "checkpoint %03d of chain '%s' not found - open "
+                        "output/H3_LATENTS/%s.journal to see the ids in use"
+                        % (start_at, chain, chain))
+            else:
+                head_path = os.path.join(d, chain + ".head")
+                if not os.path.exists(head_path):
+                    if allow_missing:
+                        out = {META_KEY: {"format": FORMAT_ID, "empty": True}}
+                        info = ("chain '%s' has no head pointer yet - fresh "
+                                "run, no continuation; this clip's ending "
+                                "will be saved as its checkpoint 001" % chain)
+                        print("[H3LoadEndingLatent] " + info)
+                        return (out, info)
+                    raise FileNotFoundError(
+                        "chain '%s' has no .head pointer and allow_missing "
+                        "is off" % chain)
+                with open(head_path) as f:
+                    fname = f.read().strip()
+            path = os.path.join(d, fname)
+            try:
+                with open(os.path.join(d, chain + ".journal"), "a") as f:
+                    f.write("%s LOAD %s -> %s\n" % (
+                        time.strftime("%Y-%m-%dT%H:%M:%S"), mode, fname))
+            except Exception as e:
+                print("[H3LoadEndingLatent] journal append failed: %s" % e)
+        else:
+            path = os.path.join(d, latent_file)
         if allow_missing and not os.path.exists(path):
             out = {META_KEY: {"format": FORMAT_ID, "empty": True}}
             info = ("no tail file yet (%s) - fresh run, no continuation; "
@@ -389,11 +488,35 @@ class H3LoadEndingLatent:
         return (out, info)
 
     @classmethod
-    def IS_CHANGED(cls, latent_file, allow_missing=False):
-        return _file_fingerprint(os.path.join(_output_dir(), latent_file))
+    def IS_CHANGED(cls, latent_file, allow_missing=False, chain_name="",
+                   start_at=0):
+        d = _output_dir()
+        if chain_name:
+            chain = os.path.splitext(os.path.basename(chain_name))[0]
+            if start_at > 0:
+                return _file_fingerprint(os.path.join(
+                    d, "%s_%03d.safetensors" % (chain, start_at)))
+            return _file_fingerprint(os.path.join(d, chain + ".head"))
+        return _file_fingerprint(os.path.join(d, latent_file))
 
     @classmethod
-    def VALIDATE_INPUTS(cls, latent_file, allow_missing=False):
+    def VALIDATE_INPUTS(cls, latent_file, allow_missing=False,
+                        chain_name="", start_at=0):
+        if chain_name:
+            chain = os.path.splitext(os.path.basename(chain_name))[0]
+            if start_at > 0:
+                ck = "%s_%03d.safetensors" % (chain, start_at)
+                if ck not in _list_files():
+                    return ("checkpoint %03d of chain '%s' not found (%s) - "
+                            "open output/H3_LATENTS/%s.journal to see the "
+                            "ids in use" % (start_at, chain, ck, chain))
+                return True
+            if (not os.path.exists(os.path.join(_output_dir(), chain + ".head"))
+                    and not allow_missing):
+                return ("chain '%s' has no head pointer yet (first run?) - "
+                        "turn allow_missing on or save a checkpoint first"
+                        % chain)
+            return True
         if latent_file not in _list_files() and not allow_missing:
             return ("Unknown latent file: %s (saved after the page loaded? "
                     "F5 and reopen the node)" % latent_file)

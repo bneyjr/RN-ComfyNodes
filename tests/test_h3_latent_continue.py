@@ -277,6 +277,77 @@ check("positional call back-compat still pins", trimP == 9, str(trimP))
 outT, trimT, _ = cont.apply(freshB, loaded, True, use_tail=True)
 check("use_tail on pins (trim 9)", trimT == 9, str(trimT))
 
+# ------------------------------------- checkpoint chain (partial rerun support)
+sv3 = mod.H3SaveEndingLatent()
+ld3 = mod.H3LoadEndingLatent()
+r1 = sv3.save(tail3, "ckp_tail", update_head=True)
+check("ckpt save 1 -> ckp_tail_001",
+      r1["result"][0].endswith("ckp_tail_001.safetensors"),
+      r1["result"][0])
+head1 = open(os.path.join(tmp, "ckp_tail.head")).read().strip()
+check("head pointer -> 001", head1 == "ckp_tail_001.safetensors", head1)
+r2 = sv3.save(tail, "ckp_tail", update_head=True)
+check("ckpt save 2 -> ckp_tail_002",
+      r2["result"][0].endswith("ckp_tail_002.safetensors"), r2["result"][0])
+head2 = open(os.path.join(tmp, "ckp_tail.head")).read().strip()
+check("head pointer rolls -> 002", head2 == "ckp_tail_002.safetensors", head2)
+check("ckpt 001 still exists (nothing lost)",
+      os.path.exists(os.path.join(tmp, "ckp_tail_001.safetensors")))
+jr = open(os.path.join(tmp, "ckp_tail.journal")).read().splitlines()
+check("journal has 2 SAVE lines", len(jr) == 2, str(jr))
+
+# follow-head load: picks up 002 (the 1-slice tail)
+l_head, linfo = ld3.load("whatever.safetensors", allow_missing=True,
+                         chain_name="ckp_tail", start_at=0)
+check("follow-head loads 002 (video_slices 1)",
+      (l_head.get(mod.META_KEY) or {}).get("video_slices") == 1, linfo[:80])
+tv1, ta1 = tail["samples"].unbind()
+lv2, la2 = l_head["samples"].unbind()
+check("follow-head is bit-exact vs saved tail",
+      bool((lv2 == tv1).all() and (la2 == ta1).all()))
+
+# explicit rerun: start_at 1 loads 001 (the 3-slice tail)
+l_1, i1 = ld3.load("whatever.safetensors", allow_missing=True,
+                   chain_name="ckp_tail", start_at=1)
+check("start_at=1 loads 001 (video_slices 3)",
+      (l_1.get(mod.META_KEY) or {}).get("video_slices") == 3, i1[:80])
+
+# missing checkpoint: loud failure
+try:
+    ld3.load("whatever.safetensors", allow_missing=True,
+             chain_name="ckp_tail", start_at=99)
+    check("start_at missing raises", False)
+except Exception:
+    check("start_at missing raises", True)
+check("VALIDATE_INPUTS start_at=99 errors",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS(
+          "x.safetensors", True, "ckp_tail", 99) is not True)
+check("VALIDATE_INPUTS start_at=1 ok",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS(
+          "x.safetensors", True, "ckp_tail", 1) is True)
+
+# first-run of a fresh chain: missing head pointer -> empty tail
+l_fresh, finfo = ld3.load("x.safetensors", allow_missing=True,
+                          chain_name="brand_new_chain", start_at=0)
+check("fresh chain head-missing -> empty marker",
+      (l_fresh.get(mod.META_KEY) or {}).get("empty") is True, finfo[:60])
+check("VALIDATE_INPUTS fresh chain allow_missing ok",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS(
+          "x.safetensors", True, "brand_new_chain", 0) is True)
+check("VALIDATE_INPUTS fresh chain strict errors",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS(
+          "x.safetensors", False, "brand_new_chain", 0) is not True)
+
+# IS_CHANGED follows the pointer file
+c1 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "ckp_tail", 0)
+sv3.save(tail3, "ckp_tail", update_head=True)
+c2 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "ckp_tail", 0)
+check("IS_CHANGED changes when head rolls", c1 != c2, "%s vs %s" % (c1, c2))
+
+# back-compat: positional/legacy paths untouched
+check("legacy fixed-file load still works",
+      ld3.load("unittest_tail.safetensors")[1].startswith("loaded unittest_tail"))
+
 # ------------------------------------------------------------- registration
 check("5 nodes registered", set(mod.NODE_CLASS_MAPPINGS) == {
     "H3ExtractEndingLatent", "H3SaveEndingLatent", "H3LoadEndingLatent",
