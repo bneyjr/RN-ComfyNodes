@@ -428,6 +428,12 @@ class H3ContinueFromLatent:
                 "Pin the audio tail too (voice / room tone continues "
                 "across the join). Off = clip B starts with fresh audio; "
                 "use it when the dialogue needs a clean beat."}),
+            "use_tail": ("BOOLEAN", {"default": True, "tooltip":
+                "THE CHAIN SWITCH. True = continue from the previous "
+                "clip's ending latent. False = render this clip fresh, "
+                "ignoring the tail (trim 0). Muting the Load node "
+                "instead would prune this node too and starve the "
+                "sampler - use this toggle, not node muting."}),
         }}
 
     RETURN_TYPES = ("LATENT", "INT", "STRING")
@@ -435,8 +441,13 @@ class H3ContinueFromLatent:
     FUNCTION = "apply"
     CATEGORY = "latent/H3"
 
-    def apply(self, latent, tail, pin_audio=True):
+    def apply(self, latent, tail, pin_audio=True, use_tail=True):
         tmeta = dict((tail or {}).get(META_KEY) or {})
+        if not use_tail:
+            info = ("use_tail off: rendering fresh, previous tail ignored; "
+                    "trim 0")
+            print("[H3ContinueFromLatent] " + info)
+            return (latent, 0, info)
         if tmeta.get("empty"):
             info = ("empty tail (first run of a chain): passing the fresh "
                     "latent through unchanged, trim 0")

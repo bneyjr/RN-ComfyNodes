@@ -263,6 +263,20 @@ check("empty tail -> no noise_mask added", "noise_mask" not in outB, binfo[:60])
 pinnedC, trimC, _ = cont.apply(freshB, loaded, True)
 check("real tail after empty run still pins (trim 9)", trimC == 9, str(trimC))
 
+# use_tail switch: off = fresh render, tail ignored
+outS, trimS, sinfo = cont.apply(freshB, loaded, True, use_tail=False)
+check("use_tail off -> trim 0", trimS == 0, str(trimS))
+check("use_tail off -> latent unchanged",
+      outS is freshB or bool((outS["samples"].unbind()[0] ==
+                              freshB["samples"].unbind()[0]).all()))
+check("use_tail off -> no noise_mask", "noise_mask" not in outS, sinfo[:50])
+# back-compat: positional apply(fresh, loaded, True) still pins (use_tail default True)
+outP, trimP, _ = cont.apply(freshB, loaded, True)
+check("positional call back-compat still pins", trimP == 9, str(trimP))
+# use_tail on with real tail: normal pin
+outT, trimT, _ = cont.apply(freshB, loaded, True, use_tail=True)
+check("use_tail on pins (trim 9)", trimT == 9, str(trimT))
+
 # ------------------------------------------------------------- registration
 check("5 nodes registered", set(mod.NODE_CLASS_MAPPINGS) == {
     "H3ExtractEndingLatent", "H3SaveEndingLatent", "H3LoadEndingLatent",
