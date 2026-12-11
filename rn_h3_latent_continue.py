@@ -433,6 +433,15 @@ class H3LoadEndingLatent:
                 head_path = os.path.join(d, chain + ".head")
                 if not os.path.exists(head_path):
                     if allow_missing:
+                        try:  # branch roots belong in the lineage too
+                            with open(os.path.join(d, chain + ".journal"),
+                                      "a") as f:
+                                f.write("%s LOAD fresh (no head yet) -> -\n"
+                                        % time.strftime(
+                                            "%Y-%m-%dT%H:%M:%S"))
+                        except Exception as e:
+                            print("[H3LoadEndingLatent] journal append "
+                                  "failed: %s" % e)
                         out = {META_KEY: {"format": FORMAT_ID, "empty": True}}
                         info = ("chain '%s' has no head pointer yet - fresh "
                                 "run, no continuation; this clip's ending "

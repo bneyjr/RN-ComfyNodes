@@ -331,6 +331,9 @@ l_fresh, finfo = ld3.load("x.safetensors", allow_missing=True,
                           chain_name="brand_new_chain", start_at=0)
 check("fresh chain head-missing -> empty marker",
       (l_fresh.get(mod.META_KEY) or {}).get("empty") is True, finfo[:60])
+fj = open(os.path.join(tmp, "brand_new_chain.journal")).read()
+check("fresh run logged in journal (branch root)",
+      "LOAD fresh" in fj, fj.strip()[-80:])
 check("VALIDATE_INPUTS fresh chain allow_missing ok",
       mod.H3LoadEndingLatent.VALIDATE_INPUTS(
           "x.safetensors", True, "brand_new_chain", 0) is True)
