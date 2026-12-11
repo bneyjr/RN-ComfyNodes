@@ -1,8 +1,8 @@
 # RN-ComfyNodes
 
 A growing collection of custom nodes for [ComfyUI](https://github.com/comfyanonymous/ComfyUI),
-built for real production work: 8mm film restoration, AI-video prompt plumbing, and
-pipeline-friendly image I/O.
+built for real production work: 8mm film restoration, AI-video prompt plumbing,
+sequential-clip latent chaining, and pipeline-friendly image I/O.
 
 ## What's inside
 
@@ -14,6 +14,8 @@ pipeline-friendly image I/O.
 | [`h3_shot_splitter.py`](h3_shot_splitter.py) | H3ShotSplitter | Splits ONE multi-shot MiniMax H3 IDE prompt (`[Length] 30 seconds` + `[Shot N] At MM:SS.mmm` blocks) into per-clip sub-prompts for a chained multi-clip render: ~10 s windows, timestamps re-based, shots in progress carried over, continuation clause injected. |
 | [`mm_h3_ref_to_video_socket.py`](mm_h3_ref_to_video_socket.py) | MiniMaxH3ReferenceToVideoSocket | Clone of the stock **MiniMax H3 Reference to Video** node with `prompt` as a wireable STRING socket, plus **absolute `<Picture N>` binding** (tags bind by ref slot number, not position). |
 | [`load_image_path_fresh.py`](load_image_path_fresh.py) / [`save_image_fixed_path.py`](save_image_fixed_path.py) | LoadImagePathFresh, SaveImageFixedPath | Load/save image batches at **explicit full paths**: fixed-path saving for watch folders and external pipelines, and cache-safe re-loading that always picks up file changes. |
+| [`rn_h3_latent_continue.py`](rn_h3_latent_continue.py) | H3ExtractEndingLatent, H3SaveEndingLatent, H3LoadEndingLatent, H3ContinueFromLatent, H3TrimClipHead | Seamless sequential MiniMax H3 clips: pin the previous clip's **ending latent** at the next clip's head so exact composition, motion and identity carry across the join - no last-frame-as-reference drift. Includes full chain mode (fixed-name tail, automatic first-run, per-run toggle). |
+| [`h3_ide_to_ltx.py`](h3_ide_to_ltx.py) | H3IdeToLtx | Converts one H3 IDE prompt (same grammar as H3ShotSplitter) into JoyLTX / LTX-2.5 forms: a single condensed take prompt plus a multishot `prompts` JSON with `8n+1` frame budgets from the longest shot span. |
 
 The repository is **one installable pack** - everything loads together.
 
@@ -122,6 +124,64 @@ one per render branch, `window_index` 1..N:
 Verified on ComfyUI 0.47.1 (unit + live API + frontend load); example chain
 workflow: "H3 Minimax Ref (IDE) Shot Chain" on the render rig's workflow
 library.
+
+### h3_latent_continuation
+
+The problem it solves: chaining H3 clips by feeding the last clip's final frame
+back as a reference image makes H3 *reconstruct* that image - composition,
+pose and identity drift across the join. These nodes instead keep the actual
+**ending latent** and pin it into the next clip:
+
+```
+clip A: sampler -> H3ExtractEndingLatent(slices=3) -> H3SaveEndingLatent
+clip B: H3LoadEndingLatent -> H3ContinueFromLatent -> sampler -> ... -> H3TrimClipHead -> save
+```
+
+- **Extract** slices the last N video tokens off the sampler output (with the
+  matching audio tail), preserving the source-aligned H3 frame grid so the
+  tail decodes to exactly 4 / 9 / 17... pixel frames.
+- **Save** writes the tail under `output/H3_LATENTS/` as safetensors with full
+  grid metadata. `overwrite=True` keeps one fixed filename (chaining, previous
+  tail kept as `.bak`); the default auto-increments to archive every ending.
+- **Load + Continue** pin the tail at the head of the next clip's latent:
+  the pinned tokens carry a zero noise mask that survives every sampler step,
+  so the join renders bit-identical to the previous clip's ending. `pin_audio`
+  carries voice / room tone too.
+- **Trim** drops the replayed head frames (and matching audio samples) from
+  the saved output, so clip B starts where clip A ended with no duplicated
+  frames.
+
+**Recommended setting: 3 slices (9 pinned frames).** Measured on a live rig
+against a 0.80 normal-motion SSIM baseline: 3-slice seam 0.75 (indistinguishable
+from ordinary frame-to-frame motion, spliced in an NLE and judged
+"absolutely undetectable"), 1-slice 0.42 (visible jump - rejected).
+
+Chain mode makes a single workflow self-chaining with zero toggles:
+`allow_missing` on the Load node renders clip 1 fresh when no tail file exists
+yet (and self-seeds it), `use_tail` on Continue is the on/off switch for
+continuation (muting the Load node instead would prune Continue and starve the
+sampler), and muting the Save node freezes the chain head for one-off renders.
+A ready-to-run chain workflow (built on the "H3 Minimax Ref (IDE)" graph) is
+at [`workflows/h3_ide_latent_chain.json`](workflows/h3_ide_latent_chain.json).
+
+Verified on ComfyUI 0.48.2, live production use (78 unit checks + full-rig
+first-run/chained validation).
+
+### h3_ide_to_ltx
+
+One IDE prompt, two LTX deliverables. Feeds the same IDE grammar the H3 lane
+uses into the JoyLTX / LTX-2.5 lane:
+
+- `ltx_prompt` - the whole prompt condensed into one single-take prompt
+  (scene stated once, beats joined by shot labels).
+- `shots_json` - `{"prompts": [...]}` ready for JoyLTX_Multishot, each shot
+  self-contained (scene + beat + audio prose).
+- `frames_per_shot` - `8n+1` LTX grid frames at `fps` from the **longest**
+  shot span so no shot truncates (or the manual override widget).
+
+Timestamps, `<Picture>` / `<Audio>` tokens, length tags and IDE field labels
+are stripped or rewritten; degenerate input never errors (no shot blocks ->
+one shot, no length tag -> 193-frame default). Pure stdlib, 33 unit checks.
 
 ### path_io
 

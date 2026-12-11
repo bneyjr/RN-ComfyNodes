@@ -1,0 +1,25 @@
+integrated_multimodal_description:
+
+[SCENE]
+
+Denver, late afternoon. A major electrical catastrophe is unfolding across the city. Widespread cascading electrical failures have left building-mounted lamps, streetlights and high-rise office lighting unpowered and dark across the urban landscape. The city is illuminated by natural ambient daylight and scattered fires.
+
+Cinematic photorealism, grounded human performances, realistic lighting and restrained camera movement.
+
+[REFERENCE IMAGES]
+
+<Picture 1> — Exact starting frame of the opening shot, fire station architecture, the burning station, surrounding buildings, distant Denver skyline, smoke, atmospheric conditions and natural lighting.
+
+[Length] 24 seconds
+
+[SHOT DESCRIPTION]
+
+[Shot 1] At 00:00.000, EXT. DENVER FIRE RESCUE STATION 4 — LATE AFTERNOON. The fire station is burning, with thick black smoke rising from its roof. The surrounding city is experiencing widespread electrical failure. Begin with the exact composition established in <Picture 1>. The overhead apparatus bay door is partially raised and Engine Four is idling inside the smoke-filled apparatus bay. The engine accelerates forward out of the burning station under its own power, its headlights illuminating the smoke and its red emergency lights flashing rhythmically. The firefighters quickly step aside, clearing the path. The engine rolls out of the station and down the street, wheels rotating naturally, smoke swirling around the moving vehicle. The camera holds the single continuous stationary viewpoint of the opening composition on the burning station and the departing engine. Natural vehicle physics, realistic wheel rotation, urgent human movement and continuous turbulent smoke. Audio: heavy diesel engine idling, then increasing in RPM as the vehicle accelerates and rolls out, fire crackling and roaring, urgent firefighter activity. No dialogue. No music.
+
+[Shot 2] At 00:08.000, aerial sequence. The camera smoothly lifts vertically from its ground-level position while simultaneously beginning a gentle forward flight toward the distant downtown skyline. The camera rises above the height of the fire station roof, maintaining its forward heading toward downtown Denver, passing beside the rising smoke column from the burning station. The camera continues flying forward while steadily gaining altitude above the surrounding neighborhood. Additional columns of gray and black smoke become visible rising from scattered residential and commercial buildings. The camera is above the surrounding rooftops, moving steadily toward the distant downtown high-rises while continuing to gain altitude, with multiple independent smoke columns visible across the urban landscape. The entire sequence is a single continuous cinematic aerial camera movement, smooth forward flight combined with a steady ascent, maintaining a consistent heading toward downtown Denver, holding forward movement and upward velocity through the final frame. Preserve realistic urban geography, consistent building scale, natural atmospheric perspective and physically realistic turbulent smoke. Audio: crackling fire gradually receding into the distance, distant overlapping emergency vehicle sirens, increasing wind noise as the camera gains altitude, distant citywide emergency activity. No dialogue. No narration. No music.
+
+[Shot 3] At 00:16.000, INT. MIDWEST ELECTRIC UTILITY — GRID OPERATIONS CENTER — LATE AFTERNOON. The electrical grid is experiencing widespread cascading failures, with red warning indicators dominating the large monitoring displays behind the operator. The control room remains fully powered, with other utility personnel working urgently at their stations in the background. An older supervisor in a light blue dress shirt and dark tie stands behind a seated utility operator wearing glasses and a dark blue Midwest Electric Utility uniform shirt. The camera slowly pushes toward the seated operator throughout the shot. The supervisor leans slightly closer, studying the operator's monitor with growing concern, and urgently asks whether the operator can isolate the failure: "Can you isolate it?" The operator remains focused on his monitor, hands moving rapidly across the keyboard, and responds with frustrated urgency without looking away from the screen: "I'm trying." The supervisor watches silently as the operator continues attempting to regain control. Another red warning indicator illuminates on the large background display, accompanied by a distinct electronic alarm. The operator briefly stops typing and stares at his monitor, his expression shifting from concentration to disbelief. End with both men still focused on the workstation, their faces illuminated by the active monitoring displays. Audio: continuous low electronic alarm tones, ventilation hum, rapid keyboard typing and subdued control room activity, with a distinct new warning tone near the end. Clear, natural dialogue with accurate lip synchronization. No additional spoken dialogue. No music.
+
+[AUDIO]
+
+No music. No narration.

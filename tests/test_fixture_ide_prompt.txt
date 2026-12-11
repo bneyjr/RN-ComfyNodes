@@ -1,0 +1,55 @@
+integrated_multimodal_description:
+
+[SCENE]
+
+EXT. DENVER FIRE RESCUE STATION 4 — LATE AFTERNOON
+
+The fire station is burning. Thick black smoke billows from the roof, and orange flames are visible through the station windows. The apparatus bay door is partially raised. Engine Four is idling inside the smoke-filled apparatus bay.
+
+The surrounding city has lost electrical power. Both exterior wall-mounted station lamps are completely unpowered and dark. The distant high-rise buildings have dark windows.
+
+Natural daylight, firelight and vehicle lights provide the illumination.
+
+[REFERENCE IMAGES]
+
+<Picture 2> — Exact starting composition, fire station architecture, partially raised apparatus bay door, fire engine, firefighters, smoke, flames and distant Denver skyline.
+
+[Length] 8 seconds
+
+[SHOT DESCRIPTION]
+
+[Shot 1] At 00:00.000, maintain the exact exterior camera composition established in <Picture 2>. The overhead apparatus bay door continues rising slowly on its tracks. Thick gray smoke rolls out through the widening opening. The firefighters standing outside urgently gesture toward the driver to bring the engine forward.
+
+[Shot 2] At 00:02.500, the apparatus bay door reaches its fully raised position. Engine Four begins moving forward under its own power. Its headlights illuminate the smoke, and its red emergency lights flash rhythmically. The firefighters quickly step aside, clearing the path of the approaching vehicle.
+
+[Shot 3] At 00:04.500, the fire engine accelerates forward out of the burning station. Its wheels rotate naturally as the heavy vehicle crosses the pavement. Smoke swirls around the moving vehicle. The firefighters move briskly away from the doorway.
+
+[Shot 4] At 00:06.500, the engine passes the camera and exits the frame toward the right. The camera holds on the burning fire station, its open apparatus bay and the thick columns of smoke rising above the roof.
+
+Maintain a single continuous stationary camera viewpoint throughout the clip.
+
+The two exterior wall-mounted station lamps remain completely dark and unpowered throughout the entire scene. The distant high-rise windows remain dark. Preserve the electrical blackout established in <Picture 1>.
+
+Natural vehicle physics, realistic wheel rotation, urgent human movement and continuous turbulent smoke.
+
+[AUDIO]
+
+Heavy diesel engine idling, then increasing in RPM as the vehicle accelerates.
+
+Metal overhead door rattling along its tracks.
+
+Crackling fire.
+
+Persistent station smoke alarms.
+
+Fire engine emergency siren beginning as the vehicle exits the station.
+
+Hurried footsteps.
+
+Distant city sirens.
+
+No intelligible dialogue. No music.
+overall_soundscape: Crackling of fire, smoke alarms, engine siren
+
+non_diegetic_music: light music
+

@@ -1,0 +1,41 @@
+integrated_multimodal_description:
+
+[SCENE]
+
+EXT. DENVER FIRE RESCUE STATION 4 — LATE AFTERNOON
+
+The fire station is burning. Thick black smoke billows from the roof, and orange flames are visible through the station windows. The apparatus bay door is partially raised. Engine Four is idling inside the smoke-filled apparatus bay.
+
+The surrounding city has lost electrical power. Both exterior wall-mounted station lamps are completely unpowered and dark. The distant high-rise buildings have dark windows.
+
+Natural daylight, firelight and vehicle lights provide the illumination.
+
+[REFERENCE IMAGES]
+
+<Picture 2> — Exact starting composition, fire station architecture, partially raised apparatus bay door, fire engine, firefighters, smoke, flames and distant Denver skyline.
+
+[Length] 30 seconds
+
+[SHOT DESCRIPTION]
+
+[Shot 1] At 00:00.000, maintain the exact exterior camera composition established in <Picture 2>. The overhead apparatus bay door reaches its fully raised position. Engine Four accelerates forward out of the burning station under its own power, its headlights illuminating the smoke and its red emergency lights flashing rhythmically. The firefighters quickly step aside, clearing the path. The engine rolls out of the station and down the street over the next twelve seconds, wheels rotating naturally, smoke swirling around the moving vehicle. As the engine departs the camera begins a slow upward tilt.
+
+[Shot 2] At 00:12.000, the camera rises above the burning firehouse, climbing smoothly and continuously. From the elevated viewpoint the burning station roof is visible below with thick columns of smoke rising from it. Individual spot fires burn on other rooftops and in the streets across the surrounding city blocks. The sky is dark above the powerless city.
+
+[Shot 3] At 00:21.000, the camera flies forward toward downtown Denver, passing over city blocks where scattered spot fires burn on rooftops, in alleys and along the streets below. The distant downtown high-rise buildings stand dark against the sky with scattered fires glowing throughout the city. The flight is smooth and continuous, holding a steady altitude as it approaches downtown.
+
+Maintain a single continuous camera motion throughout the sequence. The upward tilt at the end of shot one flows directly into the rising camera of shot two and the forward flight of shot three.
+
+The two exterior wall-mounted station lamps remain completely dark and unpowered throughout the entire scene. The distant high-rise windows remain dark. Preserve the electrical blackout established in <Picture 1>.
+
+Natural vehicle physics, realistic wheel rotation, urgent human movement and continuous turbulent smoke.
+
+[AUDIO]
+
+Heavy diesel engine idling, then increasing in RPM as the vehicle accelerates and rolls out of the station.
+
+Distant sirens wailing across the city.
+
+Fire crackling and roaring from the burning buildings.
+
+Wind rising steadily as the camera climbs above the firehouse and flies toward downtown.
