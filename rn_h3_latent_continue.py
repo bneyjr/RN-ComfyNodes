@@ -680,7 +680,68 @@ class H3TrimClipHead:
         return (imgs, out_audio, info)
 
 
+class H3ChainControls:
+    """One node to rule them all: every chain knob on a single panel.
+
+    Outputs wire into the matching (widget-to-input converted) inputs on
+    the H3 chain nodes. chain_name feeds BOTH Save filename and Load
+    chain_name so the pair stays in lockstep; save_mode replaces Save's
+    two booleans with one meaningful choice. Pure passthrough - no
+    compute, no state."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "chain_name": ("STRING", {"default": "h3_ide_chain_tail",
+                "multiline": False, "tooltip": "The chain id. Wire this "
+                "single output to BOTH Save filename and Load chain_name - "
+                "the pair can then never drift apart."}),
+            "start_at": ("INT", {"default": 0, "min": 0, "tooltip":
+                "0 = follow the head pointer (normal chaining - queue all "
+                "clips with 0). N > 0 = rerun from checkpoint N: fix the "
+                "failed clip's prompt, set this to the checkpoint it "
+                "started from, queue it, then back to 0 for the rest."}),
+            "use_tail": ("BOOLEAN", {"default": True, "tooltip":
+                "THE CHAIN SWITCH. True = continue from the previous clip. "
+                "False = render fresh (do not mute the Load node - that "
+                "starves the sampler and the queue rejects)."}),
+            "pin_audio": ("BOOLEAN", {"default": True, "tooltip":
+                "Carry voice / room tone across the join. Off for a clean "
+                "beat cut."}),
+            "allow_missing": ("BOOLEAN", {"default": True, "tooltip":
+                "First-run mode: render fresh when no checkpoint exists "
+                "yet. Leave on unless you want a hard error on a virgin "
+                "chain."}),
+            "slices": ("INT", {"default": 3, "min": 1, "max": 8,
+                "tooltip": "Pinned depth of the join. 3 = 9 frames = "
+                "production setting (seam measured indistinguishable "
+                "from normal motion). 1 = visible jump - do not use."}),
+            "save_mode": (["checkpoint chain", "fixed name (overwrite)",
+                           "archive only"], {"default": "checkpoint chain",
+                "tooltip": "checkpoint chain = archive every tail as "
+                "name_NNN + roll the head pointer (partial-rerun support). "
+                "fixed name (overwrite) = single file, previous kept as "
+                ".bak. archive only = auto-increment files, no head "
+                "pointer."}),
+        }}
+
+    RETURN_TYPES = ("STRING", "INT", "BOOLEAN", "BOOLEAN", "BOOLEAN",
+                    "INT", "BOOLEAN", "BOOLEAN")
+    RETURN_NAMES = ("chain_name", "start_at", "use_tail", "pin_audio",
+                    "allow_missing", "slices", "update_head", "overwrite")
+    FUNCTION = "panel"
+    CATEGORY = "latent/H3"
+
+    def panel(self, chain_name, start_at, use_tail, pin_audio,
+              allow_missing, slices, save_mode):
+        update_head = save_mode == "checkpoint chain"
+        overwrite = save_mode == "fixed name (overwrite)"
+        return (chain_name, start_at, use_tail, pin_audio, allow_missing,
+                slices, update_head, overwrite)
+
+
 NODE_CLASS_MAPPINGS = {
+    "H3ChainControls": H3ChainControls,
     "H3ExtractEndingLatent": H3ExtractEndingLatent,
     "H3SaveEndingLatent": H3SaveEndingLatent,
     "H3LoadEndingLatent": H3LoadEndingLatent,

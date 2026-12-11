@@ -351,10 +351,28 @@ check("IS_CHANGED changes when head rolls", c1 != c2, "%s vs %s" % (c1, c2))
 check("legacy fixed-file load still works",
       ld3.load("unittest_tail.safetensors")[1].startswith("loaded unittest_tail"))
 
+# ------------------------------------------------- control panel (one node
+# to rule them all: outputs wire into the chain nodes' converted inputs)
+cp = mod.H3ChainControls()
+out = cp.panel("my_chain", 4, True, False, True, 3, "checkpoint chain")
+check("panel checkpoint mode", out == ("my_chain", 4, True, False, True, 3,
+                                      True, False), str(out))
+out = cp.panel("c", 0, True, True, True, 3, "fixed name (overwrite)")
+check("panel fixed-name mode", out[6] is False and out[7] is True, str(out))
+out = cp.panel("c", 0, True, True, True, 3, "archive only")
+check("panel archive-only mode", out[6] is False and out[7] is False, str(out))
+ti = mod.H3ChainControls.INPUT_TYPES()
+check("panel registered", "H3ChainControls" in mod.NODE_CLASS_MAPPINGS)
+check("panel output order matches docs",
+      mod.H3ChainControls.RETURN_NAMES == ("chain_name", "start_at",
+          "use_tail", "pin_audio", "allow_missing", "slices",
+          "update_head", "overwrite"))
+
 # ------------------------------------------------------------- registration
-check("5 nodes registered", set(mod.NODE_CLASS_MAPPINGS) == {
+check("6 nodes registered", set(mod.NODE_CLASS_MAPPINGS) == {
     "H3ExtractEndingLatent", "H3SaveEndingLatent", "H3LoadEndingLatent",
-    "H3ContinueFromLatent", "H3TrimClipHead"}, str(mod.NODE_CLASS_MAPPINGS))
+    "H3ContinueFromLatent", "H3TrimClipHead", "H3ChainControls"},
+      str(mod.NODE_CLASS_MAPPINGS))
 check("Save is an OUTPUT_NODE (execution not pruned)",
       mod.H3SaveEndingLatent.OUTPUT_NODE is True)
 it = mod.H3LoadEndingLatent.INPUT_TYPES()
