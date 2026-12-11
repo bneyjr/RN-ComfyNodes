@@ -389,7 +389,7 @@ class H3LoadEndingLatent:
         return (out, info)
 
     @classmethod
-    def IS_CHANGED(cls, latent_file):
+    def IS_CHANGED(cls, latent_file, allow_missing=False):
         return _file_fingerprint(os.path.join(_output_dir(), latent_file))
 
     @classmethod
