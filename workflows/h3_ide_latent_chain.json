@@ -2028,7 +2028,9 @@
    },
    "widgets_values": [
     "h3_ide_chain_tail.safetensors",
-    true
+    true,
+    "h3_ide_chain_tail",
+    0
    ]
   },
   {
@@ -2171,6 +2173,7 @@
    },
    "widgets_values": [
     "h3_ide_chain_tail",
+    false,
     true
    ]
   },
@@ -2256,7 +2259,7 @@
    "outputs": [],
    "properties": {},
    "widgets_values": [
-    "## Chain controls\n- **use_tail** on H3 Continue From Latent = THE CHAIN SWITCH.\n  ON: continue from the previous clip's ending latent.\n  OFF: render this clip fresh, tail ignored (do NOT mute the Load node -\n  that starves the sampler and the queue rejects).\n- **pin_audio**: keep voice/room tone across the join. OFF for a clean audio beat.\n- **allow_missing** on H3 Load Ending Latent = the FIRST-RUN switch.\n  ON (as set here): if the tail file does not exist yet, the clip renders\n  fresh instead of failing - that is what makes run #1 of a chain work\n  with no toggles, and it self-seeds the tail for run #2. Leave it ON\n  unless you want a loud validation error when no tail exists (strict\n  A-then-B mode).\n- To render a one-off WITHOUT updating the chain tail: use_tail OFF +\n  mute the H3 Save Ending Latent node (safe - nothing downstream).\n  Otherwise every run overwrites h3_ide_chain_tail (previous kept as .bak)."
+    "## Chain controls (checkpoint chain)\n- **use_tail** on H3 Continue From Latent = THE CHAIN SWITCH.\n  ON: continue from the previous clip. OFF: render fresh (do NOT mute\n  the Load node - that starves the sampler and the queue rejects).\n- **pin_audio**: keep voice/room tone across the join. OFF for a clean beat.\n- **allow_missing**: lets the FIRST run of a chain render fresh when no\n  checkpoint exists yet (leave ON).\n- **start_at** on H3 Load Ending Latent = RERUN CONTROL. 0 = follow the\n  head pointer (normal chaining - queue all clips with 0). N = start\n  from checkpoint N. Rerun recipe: clip 5 failed -> fix its prompt, set\n  start_at = 4 (clip 5 started from checkpoint 4), queue clip 5, then\n  set start_at back to 0 and queue clips 6+ - they roll forward from\n  the new checkpoints.\n- Every run archives its tail as h3_ide_chain_tail_NNN.safetensors -\n  nothing is ever lost. output/H3_LATENTS/h3_ide_chain_tail.journal is\n  the audit trail (which clip loaded / saved which checkpoint).\n- To render a one-off without extending the chain: use_tail OFF + mute\n  the Save node."
    ]
   }
  ],

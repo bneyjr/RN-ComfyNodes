@@ -161,6 +161,19 @@ Chain mode makes a single workflow self-chaining with zero toggles:
 yet (and self-seeds it), `use_tail` on Continue is the on/off switch for
 continuation (muting the Load node instead would prune Continue and starve the
 sampler), and muting the Save node freezes the chain head for one-off renders.
+
+**Checkpoint chain (partial-rerun support):** with `update_head` on the Save
+node, nothing is ever overwritten - every tail is archived as
+`name_001.safetensors`, `name_002`, ..., a `name.head` pointer file tracks the
+latest, and an append-only `name.journal` logs which render loaded / saved
+which checkpoint. Set `chain_name` on the Load node to follow the pointer
+instead of a fixed file, and `start_at` to rerun part of a chain: if clip 5 of
+a ten-clip queue fails artistically, fix its prompt, set `start_at = 4` (clip 5
+started from checkpoint 4), queue the fixed clip, then set `start_at` back to 0
+and queue clips 6-10 - they roll forward from the new checkpoints. A missing
+explicit checkpoint fails loudly; a missing head pointer on a fresh chain
+follows the allow_missing first-run rule.
+
 A ready-to-run chain workflow (built on the "H3 Minimax Ref (IDE)" graph) is
 at [`workflows/h3_ide_latent_chain.json`](workflows/h3_ide_latent_chain.json).
 
