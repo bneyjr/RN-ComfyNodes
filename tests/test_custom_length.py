@@ -70,23 +70,30 @@ check("Hunyuan: 10 F -> 4k+1 -> 13", out[2] == 13 and out[3] == 10, f"got {out[1
 out = run("(Length) 256 F")  # fps omitted AND align omitted
 check("fps+align omitted: raw @24", out == ("(Length) 256 F", 256 / 24, 256, 256), f"got {out[1:]}")
 
-# --- syntax tolerance (units: S/s/seconds, F/f/frames; 'Length' exact-case per spec) ---
+# --- syntax tolerance (ANY case: units AND the Length keyword - 2026-12-13 fix) ---
 check("no space after ]", run("[Length]5S", 10.0) == ("[Length]5S", 5.0, 50, 50))
 check("lowercase unit ok", run("(Length) 10 s", 30.0) == ("(Length) 10 s", 10.0, 300, 300))
 check("word unit 'frames'", run("[Length] 172 frames", 24.0) == ("[Length] 172 frames", 172 / 24, 172, 172))
 check("word unit 'seconds'", run("[Length] 7.2 seconds", 24.0) == ("[Length] 7.2 seconds", 7.2, 173, 173))
 check("word unit singular 'frame'", run("(Length) 300 frame", 25.0) == ("(Length) 300 frame", 12.0, 300, 300))
 check("first tag wins", run("[Length] 2S ... [Length] 9S", 10.0)[1] == 2.0)
+
+# --- case-insensitivity regression (2026-12-13: '[Length] 7 Seconds' blew up) ---
+check("REGRESSION: '[Length] 7 Seconds' (capital S)", run("[Length] 7 Seconds", 24.0)[1] == 7.0,
+      f"got {run('[Length] 7 Seconds', 24.0)[1]}")
+for tag, want in [
+    ("[Length] 7 SECONDS", 7.0), ("(Length) 7 Second", 7.0),
+    ("[LENGTH] 7.2S", 7.2), ("(Length) 7.2 s.", 7.2),
+    ("(Length) 256 Frames", 256 / 24), ("(length) 256 FRAMES", 256 / 24),
+    ("[length] 7 s", 7.0), ("(Length) 172 Frame", 172 / 24),
+]:
+    out = run(tag, 24.0)
+    check("any-case tag %r -> %s" % (tag, want), abs(out[1] - want) < 1e-9, f"got {out[1]}")
 try:
     run("[Length] 172 Frogs", 24.0)
     check("word boundary: '172 Frogs' rejected", False, "(no exception)")
 except ValueError:
     check("word boundary: '172 Frogs' rejected", True)
-try:
-    run("(length) 10 s", 30.0)
-    check("lowercase 'length' rejected (strict per spec)", False, "(no exception)")
-except ValueError:
-    check("lowercase 'length' rejected (strict per spec)", True)
 
 # --- errors ---
 for bad_name, bad_fn in [

@@ -24,8 +24,12 @@ import re
 
 # Matches "[Length] 7.2S" / "(Length) 256 F" / "[Length] 172 frames" /
 # "(Length) 7.2 seconds" - either bracket style, optional whitespace,
-# case-insensitive unit (S/s/seconds, F/f/frames). First match wins.
-_TAG_RE = re.compile(r"[\[\(]\s*Length\s*[\]\)]\s*(\d+(?:\.\d+)?)\s*(frames?|seconds?|[fF]|[sS])\b")
+# any case for the unit AND the Length word (7 Seconds / 172 FRAMES /
+# lowercase all fine). First match wins.
+_TAG_RE = re.compile(
+    r"[\[\(]\s*Length\s*[\]\)]\s*(\d+(?:\.\d+)?)\s*(frames?|seconds?|[fs])\b",
+    re.IGNORECASE,
+)
 
 _ALIGN_PRESETS = {
     "none": None,
