@@ -356,17 +356,24 @@ check("legacy fixed-file load still works",
 cp = mod.H3ChainControls()
 out = cp.panel("my_chain", 4, True, False, True, 3, "checkpoint chain")
 check("panel checkpoint mode", out == ("my_chain", 4, True, False, True, 3,
-                                      True, False), str(out))
+                                      True, False, 0), str(out))
 out = cp.panel("c", 0, True, True, True, 3, "fixed name (overwrite)")
 check("panel fixed-name mode", out[6] is False and out[7] is True, str(out))
 out = cp.panel("c", 0, True, True, True, 3, "archive only")
 check("panel archive-only mode", out[6] is False and out[7] is False, str(out))
+out = cp.panel("c", 0, True, True, True, 3, "checkpoint chain", 5)
+check("panel passes start_after_clip through", out[8] == 5, str(out))
 ti = mod.H3ChainControls.INPUT_TYPES()
 check("panel registered", "H3ChainControls" in mod.NODE_CLASS_MAPPINGS)
 check("panel output order matches docs",
       mod.H3ChainControls.RETURN_NAMES == ("chain_name", "start_at",
           "use_tail", "pin_audio", "allow_missing", "slices",
-          "update_head", "overwrite"))
+          "update_head", "overwrite", "start_after_clip"))
+check("panel widget order append-only (saved workflows bind positionally)",
+      list(mod.H3ChainControls.INPUT_TYPES()["required"]) == [
+          "chain_name", "start_at", "use_tail", "pin_audio",
+          "allow_missing", "slices", "save_mode", "start_after_clip"],
+      str(list(mod.H3ChainControls.INPUT_TYPES()["required"])))
 
 # ------------------------------------------------------------- registration
 check("6 nodes registered", set(mod.NODE_CLASS_MAPPINGS) == {
@@ -377,6 +384,130 @@ check("Save is an OUTPUT_NODE (execution not pruned)",
       mod.H3SaveEndingLatent.OUTPUT_NODE is True)
 it = mod.H3LoadEndingLatent.INPUT_TYPES()
 check("Load combo lists files", isinstance(it["required"]["latent_file"][0], list))
+
+# --------------------------------------------- v1.1 lineage + provenance
+# bootstrap: replay a journal with a rerun and cache-skipped LOAD lines
+open(os.path.join(tmp, "bt13.journal"), "w").write(
+    "2026-12-12T10:00:22 LOAD fresh (no head yet) -> -\n"
+    "2026-12-12T10:27:10 SAVE checkpoint 001 -> bt13_001.safetensors\n"
+    "2026-12-12T10:27:36 LOAD follow head -> bt13_001.safetensors\n"
+    "2026-12-12T10:42:56 SAVE checkpoint 002 -> bt13_002.safetensors\n"
+    "2026-12-12T11:51:07 LOAD start_at 1 -> bt13_001.safetensors\n"
+    "2026-12-12T12:04:32 SAVE checkpoint 003 -> bt13_003.safetensors\n"
+    "2026-12-13T00:25:52 SAVE checkpoint 004 -> bt13_004.safetensors\n"
+    "2026-12-13T00:53:58 SAVE checkpoint 005 -> bt13_005.safetensors\n")
+rows = mod._ensure_lineage(tmp, "bt13")
+check("bootstrap keeps the CURRENT branch (reruns truncate)",
+      len(rows) == 2, str(rows))
+check("bootstrap branch = clip 1 (001) then latest clip-2 take (005)",
+      [r[1] for r in rows] == [1, 5], str(rows))
+check("bootstrap ordinals restart after the rerun",
+      [r[0] for r in rows] == [1, 2], str(rows))
+check("bootstrap pins (cache-gap rows keep the last LOAD pin)",
+      [r[2] for r in rows] == [0, 1], str(rows))
+
+# chaining forward after a rerun keeps ordinal math correct
+open(os.path.join(tmp, "bt13.journal"), "a").write(
+    "2026-12-13T01:30:00 LOAD follow head -> bt13_005.safetensors\n"
+    "2026-12-13T01:55:00 SAVE checkpoint 006 -> bt13_006.safetensors\n")
+os.remove(os.path.join(tmp, "bt13.lineage"))
+rows = mod._ensure_lineage(tmp, "bt13")
+check("chain-after-rerun appends clip 3",
+      [(r[0], r[1], r[2]) for r in rows] == [(1, 1, 0), (2, 5, 1), (3, 6, 5)],
+      str(rows))
+
+# fresh chain through the Load -> Save pin handshake
+ldf = mod.H3LoadEndingLatent()
+svf = mod.H3SaveEndingLatent()
+lt, li = ldf.load("x.safetensors", allow_missing=True, chain_name="fch")
+check("fresh load writes pin record",
+      os.path.exists(os.path.join(tmp, "fch.pin")))
+r1 = svf.save(tail3, "fch", update_head=True)
+rows = mod._lineage_rows(tmp, "fch")
+check("fresh save -> lineage clip 1, fresh",
+      bool(rows) and rows[0][:3] == (1, 1, 0), str(rows))
+jr = open(os.path.join(tmp, "fch.journal")).read()
+check("journal SAVE line has fresh provenance", "(fresh run)" in jr, jr[-120:])
+check("pin record consumed after save",
+      not os.path.exists(os.path.join(tmp, "fch.pin")))
+
+# follow head: appends clip 2 with the pin recorded
+l2, _ = ldf.load("x.safetensors", allow_missing=True, chain_name="fch",
+                 start_at=0)
+svf.save(tail, "fch", update_head=True)
+rows = mod._lineage_rows(tmp, "fch")
+check("follow-head appends clip 2",
+      [r[0] for r in rows] == [1, 2] and rows[1][2] == 1, str(rows))
+jr = open(os.path.join(tmp, "fch.journal")).read()
+check("journal SAVE line names the pin", "(pinned from 001)" in jr, jr[-160:])
+
+# rerun by clip number: start_after_clip 1 -> new save re-takes clip 2
+l3, i3 = ldf.load("x.safetensors", allow_missing=True, chain_name="fch",
+                  start_after_clip=1)
+check("start_after_clip 1 loads clip 1's checkpoint",
+      (l3.get(mod.META_KEY) or {}).get("video_slices") == 3, i3[:80])
+svf.save(tail3, "fch", update_head=True)
+rows = mod._lineage_rows(tmp, "fch")
+check("rerun truncates lineage at clip 1",
+      [r[0] for r in rows] == [1, 2] and rows[1][1] == 3, str(rows))
+check("rerun row pinned_from=001", rows[1][2] == 1, str(rows))
+
+# start_after_clip beyond the lineage: loud failure
+try:
+    ldf.load("x.safetensors", allow_missing=True, chain_name="fch",
+             start_after_clip=9)
+    check("start_after_clip beyond lineage raises", False)
+except Exception as e:
+    check("start_after_clip beyond lineage raises",
+          "not in the lineage" in str(e), str(e)[:60])
+check("VALIDATE_INPUTS start_after_clip=9 errors",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS(
+          "x.safetensors", True, "fch", 0, 9) is not True)
+check("VALIDATE_INPUTS start_after_clip=1 ok",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS(
+          "x.safetensors", True, "fch", 0, 1) is True)
+
+# both knobs set: start_after_clip wins, with a warn
+l4, i4 = ldf.load("x.safetensors", allow_missing=True, chain_name="fch",
+                 start_at=2, start_after_clip=1)
+check("start_after_clip beats start_at (loads ckpt 001)",
+      (l4.get(mod.META_KEY) or {}).get("video_slices") == 3, i4[:100])
+check("conflict warn surfaced", "start_after_clip wins" in i4, i4[:140])
+
+# rerun tripwire: pinning behind the head warns in info + journal
+l5, i5 = ldf.load("x.safetensors", allow_missing=True, chain_name="fch",
+                 start_at=1)
+check("rerun-behind-head warn in info", "RERUN" in i5, i5[-140:])
+jr = open(os.path.join(tmp, "fch.journal")).read()
+check("WARN line journaled", "WARN " in jr, jr[-200:])
+
+# IS_CHANGED: pins always re-execute (nonce); follow-head stays cacheable
+c1 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 1)
+c2 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 1)
+check("pin IS_CHANGED busts cache (nonce)", c1 != c2, "%s vs %s" % (c1, c2))
+c3 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 0)
+c4 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 0)
+check("follow-head IS_CHANGED stable (cacheable)", c3 == c4,
+      "%s vs %s" % (c3, c4))
+c5 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 0, 1)
+check("start_after_clip also busts cache", c5 != c3, "%s vs %s" % (c5, c3))
+
+# Save with no pin record (cached follow-head Load): append at tip, no
+# truncate; provenance says so in the journal
+os.remove(os.path.join(tmp, "fch.pin"))
+svf.save(tail, "fch", update_head=True)
+rows = mod._lineage_rows(tmp, "fch")
+check("no-pin save appends at tip",
+      rows[-1][0] == 3 and rows[-1][2] == -1, str(rows))
+jr = open(os.path.join(tmp, "fch.journal")).read()
+check("no-pin provenance journaled", "no pin record" in jr, jr[-160:])
+
+# Continue warns when use_tail is off but a real tail is wired
+_, _, cinfo_off = cont.apply(freshB, loaded, True, use_tail=False)
+check("Continue warns on use_tail off + real tail",
+      "WARNING" in cinfo_off, cinfo_off[:90])
+_, _, cinfo_on = cont.apply(freshB, loaded, True, use_tail=True)
+check("no warning when use_tail on", "WARNING" not in cinfo_on, cinfo_on[:60])
 
 shutil.rmtree(tmp, ignore_errors=True)
 print()

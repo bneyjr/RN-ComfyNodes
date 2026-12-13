@@ -32,6 +32,17 @@ The fix (the JoyLTX 'continue' mechanism ported to the H3 AV latent):
      remains is a seamless continuation: same position, pose, lighting
      and composition ACROSS the join, by construction.
 
+Chain bookkeeping (v1.1):
+  Every checkpoint Save appends a row to <chain>.lineage (clip ordinal,
+  checkpoint id, the checkpoint this clip continued from, timestamp) -
+  the machine-readable answer to "which checkpoint do I rerun from".
+  Load writes a per-run pin record; the checkpoint Save consumes it, so
+  journal lines and lineage rows carry the TRUE pin even when ComfyUI
+  cached the Load node. start_after_clip pins BY CLIP NUMBER: continue
+  from the ending of clip N - no checkpoint-id bookkeeping for reruns.
+  The lineage file can always be rebuilt from the journal by deleting
+  it.
+
 Nodes:
   H3ExtractEndingLatent  LATENT (sampler out) -> tail LATENT + info
   H3SaveEndingLatent     tail LATENT -> file (OUTPUT_NODE; file in ui)
@@ -220,6 +231,161 @@ def _next_checkpoint(d, base):
     return n + 1
 
 
+# ------------------------------------------------------- chain bookkeeping
+# v1.1: the .lineage file maps CLIP ORDINALS to checkpoint ids (the
+# machine-readable answer to "which checkpoint do I rerun from"), and a
+# per-run .pin record hands the true pin from Load to Save so journal
+# lines and lineage rows stay correct even when ComfyUI caches the Load
+# node (the exact hole that silently mis-pinned three chained clips).
+
+LINEAGE_SUFFIX = ".lineage"
+PIN_SUFFIX = ".pin"
+
+
+def _ckpt_id_of(fname):
+    """name_003.safetensors -> 3 (0 when the name does not match)."""
+    m = re.search(r"_(\d{3,})\.safetensors$", os.path.basename(fname or ""))
+    return int(m.group(1)) if m else 0
+
+
+def _ordinal_of_checkpoint(rows, checkpoint):
+    """Lineage row ordinal holding this checkpoint id (0 = not present)."""
+    for r in rows:
+        if r[1] == checkpoint:
+            return r[0]
+    return 0
+
+
+def _lineage_rows(d, chain):
+    """Parsed .lineage rows [(ordinal, checkpoint, pinned_from, ts)], or
+    None when the file does not exist. pinned_from: 0 = fresh start,
+    -1 = unknown (no Load pin record when the clip was saved)."""
+    path = os.path.join(d, chain + LINEAGE_SUFFIX)
+    if not os.path.exists(path):
+        return None
+    rows = []
+    try:
+        with open(path) as f:
+            for line in f:
+                parts = line.split()
+                if not parts or parts[0].startswith("#"):
+                    continue
+                if len(parts) < 3:
+                    continue
+                try:
+                    rows.append((int(parts[0]), int(parts[1]), int(parts[2]),
+                                 parts[3] if len(parts) > 3 else ""))
+                except ValueError:
+                    continue
+    except OSError:
+        return None
+    return rows
+
+
+def _write_lineage(d, chain, rows, note=""):
+    path = os.path.join(d, chain + LINEAGE_SUFFIX)
+    tmp = path + ".tmp"
+    os.makedirs(d, exist_ok=True)
+    with open(tmp, "w") as f:
+        f.write("# ordinal checkpoint pinned_from timestamp "
+                "(pinned_from: 0 = fresh, -1 = unknown)\n")
+        if note:
+            f.write("# %s\n" % note)
+        for r in rows:
+            f.write("%d %d %d %s\n" % r)
+    os.replace(tmp, path)
+
+
+def _append_lineage_row(rows, checkpoint, pinned_from, ts):
+    """Lineage update for one accepted clip. pinned_from = the checkpoint
+    the clip continued from (0 = fresh start, -1 = unknown). The lineage
+    is truncated at the pinned clip's row - that is the branch point -
+    and the new clip appended as its next ordinal."""
+    rows = list(rows)
+    if pinned_from == 0:  # fresh run: the chain (re)starts here
+        rows = []
+        ordinal = 1
+    elif pinned_from > 0:
+        idx = [i for i, r in enumerate(rows) if r[1] == pinned_from]
+        if idx:
+            rows = rows[:idx[0] + 1]
+            ordinal = rows[-1][0] + 1
+        else:  # pinned checkpoint not in the lineage: append, no truncate
+            ordinal = (rows[-1][0] + 1) if rows else 1
+    else:
+        ordinal = (rows[-1][0] + 1) if rows else 1
+    rows.append((ordinal, int(checkpoint), int(pinned_from), ts))
+    return rows
+
+
+def _ensure_lineage(d, chain):
+    """Lineage rows for a chain, bootstrapping the file from the journal
+    when it does not exist yet. Pre-lineage journals bootstrap
+    best-effort: every row still records what its clip actually
+    continued from (per the journal's LOAD lines), but ordinals of
+    legacy rerun branches are approximate where cached Loads skipped
+    their LOAD line."""
+    rows = _lineage_rows(d, chain)
+    if rows is not None:
+        return rows
+    rows = []
+    pending = -1
+    jpath = os.path.join(d, chain + ".journal")
+    if os.path.exists(jpath):
+        with open(jpath) as f:
+            for line in f:
+                ts = line[:19] if "T" in line[:20] else ""
+                if " LOAD " in line:
+                    if "fresh" in line:
+                        pending = 0
+                    else:
+                        m = re.search(r"->\s*(\S+)", line)
+                        if m and _ckpt_id_of(m.group(1)):
+                            pending = _ckpt_id_of(m.group(1))
+                elif " SAVE checkpoint " in line:
+                    m = re.search(r"SAVE checkpoint (\d+)", line)
+                    if m:
+                        rows = _append_lineage_row(
+                            rows, int(m.group(1)),
+                            pending if pending >= 0 else -1, ts)
+    _write_lineage(d, chain, rows,
+                   "bootstrapped from the journal" if rows else "")
+    return rows
+
+
+def _write_pin_record(d, chain, mode, checkpoint, ordinal, ts):
+    """Load -> Save handshake for provenance. Load records what THIS run
+    pinned; the checkpoint Save consumes the record to place the new
+    clip in the lineage and tag the journal line. Pinned loads always
+    re-execute (nonce IS_CHANGED), so the record is always fresh for
+    rerun runs even though ComfyUI may cache follow-head loads."""
+    try:
+        os.makedirs(d, exist_ok=True)
+        path = os.path.join(d, chain + PIN_SUFFIX)
+        tmp = path + ".tmp"
+        with open(tmp, "w") as f:
+            json.dump({"mode": mode, "checkpoint": int(checkpoint),
+                       "ordinal": int(ordinal), "ts": ts}, f)
+        os.replace(tmp, path)
+    except Exception as e:  # an aid, never a blocker
+        print("[H3LoadEndingLatent] pin record write failed: %s" % e)
+
+
+def _read_pin_record(d, chain):
+    try:
+        with open(os.path.join(d, chain + PIN_SUFFIX)) as f:
+            return json.load(f)
+    except Exception:
+        return None
+
+
+def _consume_pin_record(d, chain):
+    try:
+        os.remove(os.path.join(d, chain + PIN_SUFFIX))
+    except OSError:
+        pass
+
+
 # --------------------------------------------------------------------- nodes
 
 class H3ExtractEndingLatent:
@@ -324,8 +490,11 @@ class H3SaveEndingLatent:
         d = _output_dir()
         os.makedirs(d, exist_ok=True)
         base = os.path.splitext(os.path.basename(filename or "h3_tail"))[0] or "h3_tail"
+        pin = _read_pin_record(d, base)  # written by this run's Load, if any
         path = os.path.join(d, base + ".safetensors")
         ckpt_n = 0
+        rows = []
+        provenance = ""
         if update_head:
             # checkpoint chain: explicit id name_NNN.safetensors, N = max+1
             ckpt_n = _next_checkpoint(d, base)
@@ -340,6 +509,29 @@ class H3SaveEndingLatent:
             while os.path.exists(path):
                 path = os.path.join(d, "%s_%03d.safetensors" % (base, n))
                 n += 1
+        if ckpt_n:
+            # place this clip in the lineage BEFORE writing, so the saved
+            # file's header carries the full chain provenance
+            rows = _ensure_lineage(d, base)
+            if pin:
+                mode = str(pin.get("mode", ""))
+                pinned_from = int(pin.get("checkpoint", 0) or 0)
+                if mode == "fresh":
+                    pinned_from = 0
+                provenance = (" (fresh run)" if pinned_from == 0
+                              else " (pinned from %03d)" % pinned_from)
+            else:
+                # no pin record: a cached follow-head Load (or no Load node
+                # in this graph). Append after the lineage tip, no truncate.
+                pinned_from = 0 if not rows else -1
+                provenance = (" (fresh run)" if not rows else
+                              " (no pin record - appended without truncation)")
+            rows = _append_lineage_row(rows, ckpt_n, pinned_from,
+                                       time.strftime("%Y-%m-%dT%H:%M:%S"))
+            meta["chain"] = base
+            meta["checkpoint"] = ckpt_n
+            meta["pinned_from"] = pinned_from
+            meta["clip_ordinal"] = rows[-1][0] if rows else 0
         tensors = {
             "video": video.detach().to(device="cpu").to(torch.float32).contiguous(),
             "audio": audio.detach().to(device="cpu").to(torch.float32).contiguous(),
@@ -349,23 +541,27 @@ class H3SaveEndingLatent:
         safetensors.torch.save_file(tensors, path, metadata=header)
         rel = os.path.join(SAVE_DIRNAME, os.path.basename(path))
         if ckpt_n:
-            # checkpoint chain: update the head pointer + append the journal
+            # checkpoint chain: roll the head pointer + journal with pin
+            # provenance + persist the lineage + consume the pin record
+            ts = time.strftime("%Y-%m-%dT%H:%M:%S")
             head_path = os.path.join(d, base + ".head")
             tmp = head_path + ".tmp"
             with open(tmp, "w") as f:
                 f.write(os.path.basename(path))
             os.replace(tmp, head_path)
+            _write_lineage(d, base, rows)
+            _consume_pin_record(d, base)
             try:
                 with open(os.path.join(d, base + ".journal"), "a") as f:
-                    f.write("%s SAVE checkpoint %03d -> %s\n" % (
-                        time.strftime("%Y-%m-%dT%H:%M:%S"), ckpt_n,
-                        os.path.basename(path)))
+                    f.write("%s SAVE checkpoint %03d -> %s%s\n" % (
+                        ts, ckpt_n, os.path.basename(path), provenance))
             except Exception as e:  # journal is an aid, never a blocker
                 print("[H3SaveEndingLatent] journal append failed: %s" % e)
-            info = ("saved checkpoint %03d: %s (%d video slices, %d px frames, "
-                    "%d audio slices)" % (ckpt_n, rel,
+            info = ("saved checkpoint %03d: %s%s (%d video slices, %d px "
+                    "frames, %d audio slices; lineage clip %d)" % (
+                    ckpt_n, rel, provenance,
                     meta.get("video_slices", 0), meta.get("pixel_frames", 0),
-                    meta.get("audio_slices", 0)))
+                    meta.get("audio_slices", 0), rows[-1][0] if rows else 0))
         else:
             info = "saved %s: %d video slices (%d px frames), %d audio slices" % (
                 rel, meta.get("video_slices", 0), meta.get("pixel_frames", 0),
@@ -407,6 +603,14 @@ class H3LoadEndingLatent:
                 "from - clip 5 started from checkpoint 4 - queue the fixed "
                 "clip, then set back to 0 and queue the rest; they roll "
                 "forward from the new checkpoints)."}),
+            "start_after_clip": ("INT", {"default": 0, "min": 0, "tooltip":
+                "RERUN BY CLIP NUMBER instead of checkpoint id. 0 = off "
+                "(follow head, normal chaining). N = continue from the "
+                "ending of clip N - the Nth accepted render in this "
+                "chain's lineage. Redo clip N+1: fix its prompt, set this "
+                "to N, queue it, set back to 0, queue the rest. Takes "
+                "precedence over start_at. Older chains bootstrap their "
+                "lineage from the journal automatically."}),
         }}
 
     RETURN_TYPES = ("LATENT", "STRING")
@@ -415,37 +619,75 @@ class H3LoadEndingLatent:
     CATEGORY = "latent/H3"
 
     def load(self, latent_file, allow_missing=False, chain_name="",
-             start_at=0):
+             start_at=0, start_after_clip=0):
         d = _output_dir()
         fname = latent_file
+        warns = []
         if chain_name:
             chain = os.path.splitext(os.path.basename(chain_name))[0]
             mode = "follow head"
+            pin_ckpt = 0
+            pin_ordinal = 0
+            if start_after_clip > 0:
+                if start_at > 0:
+                    warns.append("start_at=%d is also set - start_after_clip "
+                                 "wins" % start_at)
+                rows = _ensure_lineage(d, chain)
+                hit = [r for r in rows if r[0] == int(start_after_clip)]
+                if not hit:
+                    raise FileNotFoundError(
+                        "clip %d is not in the lineage of chain '%s' (%s) - "
+                        "open output/H3_LATENTS/%s.lineage to see the clips"
+                        % (start_after_clip, chain,
+                           ("clips 1-%d" % rows[-1][0]) if rows
+                           else "the chain has no saved clips yet", chain))
+                start_at = hit[0][1]
+                mode = "start_after_clip %d" % start_after_clip
             if start_at > 0:
                 fname = "%s_%03d.safetensors" % (chain, start_at)
-                mode = "start_at %d" % start_at
+                if mode == "follow head":
+                    mode = "start_at %d" % start_at
                 if not os.path.exists(os.path.join(d, fname)):
                     raise FileNotFoundError(
                         "checkpoint %03d of chain '%s' not found - open "
                         "output/H3_LATENTS/%s.journal to see the ids in use"
                         % (start_at, chain, chain))
+                pin_ckpt = int(start_at)
+                pin_ordinal = _ordinal_of_checkpoint(
+                    _ensure_lineage(d, chain), pin_ckpt)
+                # tripwire: pinning behind the head is a rerun; say so loud
+                head_path0 = os.path.join(d, chain + ".head")
+                if os.path.exists(head_path0):
+                    try:
+                        with open(head_path0) as f:
+                            head_id = _ckpt_id_of(f.read().strip())
+                    except OSError:
+                        head_id = 0
+                    if head_id and head_id != pin_ckpt:
+                        warns.append(
+                            "RERUN: pinning checkpoint %03d while the head "
+                            "is at %03d - if this clip was meant to chain "
+                            "normally, set start_at/start_after_clip back "
+                            "to 0" % (pin_ckpt, head_id))
             else:
                 head_path = os.path.join(d, chain + ".head")
                 if not os.path.exists(head_path):
                     if allow_missing:
+                        ts = time.strftime("%Y-%m-%dT%H:%M:%S")
                         try:  # branch roots belong in the lineage too
                             with open(os.path.join(d, chain + ".journal"),
                                       "a") as f:
                                 f.write("%s LOAD fresh (no head yet) -> -\n"
-                                        % time.strftime(
-                                            "%Y-%m-%dT%H:%M:%S"))
+                                        % ts)
                         except Exception as e:
                             print("[H3LoadEndingLatent] journal append "
                                   "failed: %s" % e)
+                        _write_pin_record(d, chain, "fresh", 0, 0, ts)
                         out = {META_KEY: {"format": FORMAT_ID, "empty": True}}
                         info = ("chain '%s' has no head pointer yet - fresh "
                                 "run, no continuation; this clip's ending "
-                                "will be saved as its checkpoint 001" % chain)
+                                "will be saved as its checkpoint 001"
+                                % chain)
                         print("[H3LoadEndingLatent] " + info)
                         return (out, info)
                     raise FileNotFoundError(
@@ -453,13 +695,21 @@ class H3LoadEndingLatent:
                         "is off" % chain)
                 with open(head_path) as f:
                     fname = f.read().strip()
+                pin_ckpt = _ckpt_id_of(fname)
+                pin_ordinal = _ordinal_of_checkpoint(
+                    _ensure_lineage(d, chain), pin_ckpt)
             path = os.path.join(d, fname)
             try:
                 with open(os.path.join(d, chain + ".journal"), "a") as f:
                     f.write("%s LOAD %s -> %s\n" % (
                         time.strftime("%Y-%m-%dT%H:%M:%S"), mode, fname))
+                    for w in warns:
+                        f.write("%s WARN %s\n" % (
+                            time.strftime("%Y-%m-%dT%H:%M:%S"), w))
             except Exception as e:
                 print("[H3LoadEndingLatent] journal append failed: %s" % e)
+            _write_pin_record(d, chain, mode, pin_ckpt, pin_ordinal,
+                              time.strftime("%Y-%m-%dT%H:%M:%S"))
         else:
             path = os.path.join(d, latent_file)
         if allow_missing and not os.path.exists(path):
@@ -482,37 +732,52 @@ class H3LoadEndingLatent:
         meta = {k: v for k, v in meta.items()}
         for intkey in ("video_slices", "video_T", "pixel_frames", "audio_slices",
                        "audio_T", "source_total_frames", "source_audio_T",
-                       "latent_h", "latent_w", "width", "height"):
+                       "latent_h", "latent_w", "width", "height",
+                       "checkpoint", "pinned_from", "clip_ordinal"):
             if intkey in meta:
                 meta[intkey] = int(meta[intkey])
         if isinstance(meta.get("token_frames"), str):
             try:
                 meta["token_frames"] = [int(f) for f in
-                                        json.loads(meta["token_frames"])]
+                                         json.loads(meta["token_frames"])]
             except Exception:
                 meta.pop("token_frames", None)
         out = {"samples": pack_av(video, audio), META_KEY: meta}
         info = "loaded %s: %s" % (latent_file, json.dumps(meta))
+        if warns:
+            info += "; " + "; ".join(warns)
         print("[H3LoadEndingLatent] " + info)
         return (out, info)
 
     @classmethod
     def IS_CHANGED(cls, latent_file, allow_missing=False, chain_name="",
-                   start_at=0):
+                   start_at=0, start_after_clip=0):
         d = _output_dir()
         if chain_name:
             chain = os.path.splitext(os.path.basename(chain_name))[0]
-            if start_at > 0:
-                return _file_fingerprint(os.path.join(
-                    d, "%s_%03d.safetensors" % (chain, start_at)))
+            if start_at > 0 or start_after_clip > 0:
+                # ALWAYS re-execute pinned loads: this run's Save needs a
+                # fresh pin record and the journal its LOAD line (a cached
+                # Load would leave the PREVIOUS run's pin). Tail files are
+                # tiny; the re-read cost is negligible.
+                return "pin-%f" % time.time()
             return _file_fingerprint(os.path.join(d, chain + ".head"))
         return _file_fingerprint(os.path.join(d, latent_file))
 
     @classmethod
     def VALIDATE_INPUTS(cls, latent_file, allow_missing=False,
-                        chain_name="", start_at=0):
+                        chain_name="", start_at=0, start_after_clip=0):
         if chain_name:
             chain = os.path.splitext(os.path.basename(chain_name))[0]
+            if start_after_clip > 0:
+                rows = _ensure_lineage(_output_dir(), chain)
+                if not [r for r in rows if r[0] == int(start_after_clip)]:
+                    return ("clip %d is not in the lineage of chain '%s' "
+                            "(%s) - open output/H3_LATENTS/%s.lineage to see "
+                            "the clips" % (start_after_clip, chain,
+                            ("clips 1-%d" % rows[-1][0]) if rows
+                            else "the chain has no saved clips yet", chain))
+                return True
             if start_at > 0:
                 ck = "%s_%03d.safetensors" % (chain, start_at)
                 if ck not in _list_files():
@@ -578,6 +843,10 @@ class H3ContinueFromLatent:
         if not use_tail:
             info = ("use_tail off: rendering fresh, previous tail ignored; "
                     "trim 0")
+            if tmeta and not tmeta.get("empty"):
+                info = ("WARNING: use_tail is OFF but a real tail is wired "
+                        "- rendering FRESH anyway. If this clip should "
+                        "continue the chain, flip use_tail on. trim 0")
             print("[H3ContinueFromLatent] " + info)
             return (latent, 0, info)
         if tmeta.get("empty"):
@@ -723,21 +992,30 @@ class H3ChainControls:
                 "fixed name (overwrite) = single file, previous kept as "
                 ".bak. archive only = auto-increment files, no head "
                 "pointer."}),
+            "start_after_clip": ("INT", {"default": 0, "min": 0, "tooltip":
+                "RERUN BY CLIP NUMBER, not checkpoint id. 0 = off (follow "
+                "head, normal chaining). N = continue from the ending of "
+                "clip N - the Nth accepted render in this chain's "
+                "lineage. Redo clip N+1: fix its prompt, set this to N, "
+                "queue it, set back to 0, queue the rest. Takes "
+                "precedence over start_at. Older chains bootstrap their "
+                "lineage from the journal automatically."}),
         }}
 
     RETURN_TYPES = ("STRING", "INT", "BOOLEAN", "BOOLEAN", "BOOLEAN",
-                    "INT", "BOOLEAN", "BOOLEAN")
+                    "INT", "BOOLEAN", "BOOLEAN", "INT")
     RETURN_NAMES = ("chain_name", "start_at", "use_tail", "pin_audio",
-                    "allow_missing", "slices", "update_head", "overwrite")
+                    "allow_missing", "slices", "update_head", "overwrite",
+                    "start_after_clip")
     FUNCTION = "panel"
     CATEGORY = "latent/H3"
 
     def panel(self, chain_name, start_at, use_tail, pin_audio,
-              allow_missing, slices, save_mode):
+              allow_missing, slices, save_mode, start_after_clip=0):
         update_head = save_mode == "checkpoint chain"
         overwrite = save_mode == "fixed name (overwrite)"
         return (chain_name, start_at, use_tail, pin_audio, allow_missing,
-                slices, update_head, overwrite)
+                slices, update_head, overwrite, start_after_clip)
 
 
 NODE_CLASS_MAPPINGS = {
