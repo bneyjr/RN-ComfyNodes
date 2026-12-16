@@ -752,17 +752,17 @@ class H3LoadEndingLatent:
     @classmethod
     def IS_CHANGED(cls, latent_file, allow_missing=False, chain_name="",
                    start_at=0, start_after_clip=0):
-        d = _output_dir()
-        if chain_name:
-            chain = os.path.splitext(os.path.basename(chain_name))[0]
-            if start_at > 0 or start_after_clip > 0:
-                # ALWAYS re-execute pinned loads: this run's Save needs a
-                # fresh pin record and the journal its LOAD line (a cached
-                # Load would leave the PREVIOUS run's pin). Tail files are
-                # tiny; the re-read cost is negligible.
-                return "pin-%f" % time.time()
-            return _file_fingerprint(os.path.join(d, chain + ".head"))
-        return _file_fingerprint(os.path.join(d, latent_file))
+        # ALWAYS re-execute chain-mode loads. The follow-head fingerprint
+        # optimization was a RACE: IS_CHANGED is evaluated at QUEUE time,
+        # but the .head pointer rolls at EXECUTION time (when the previous
+        # beat's Save finishes). Queuing beat N+1 while beat N is still
+        # rendering validates against the PRE-roll head -> the fingerprint
+        # matches the previous run's -> ComfyUI serves the Load from its
+        # cross-prompt output cache -> beat N+1 silently pins the OLD tail
+        # (proved live 2026-12-15: the cached beat has no journal LOAD line
+        # and its Save logs "no pin record"). Tail files are tiny; the
+        # re-read cost is negligible against a 14-minute render.
+        return "chain-%f" % time.time()
 
     @classmethod
     def VALIDATE_INPUTS(cls, latent_file, allow_missing=False,

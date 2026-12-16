@@ -341,11 +341,19 @@ check("VALIDATE_INPUTS fresh chain strict errors",
       mod.H3LoadEndingLatent.VALIDATE_INPUTS(
           "x.safetensors", False, "brand_new_chain", 0) is not True)
 
-# IS_CHANGED follows the pointer file
+# IS_CHANGED is an UNCONDITIONAL nonce. The old follow-head .head
+# fingerprint was a race: validation happens at QUEUE time, the head
+# rolls at EXECUTION time, so a beat queued while the previous one
+# renders cache-hits and silently pins the OLD tail (live incident
+# 2026-12-15: no journal LOAD line + Save "no pin record").
 c1 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "ckp_tail", 0)
 sv3.save(tail3, "ckp_tail", update_head=True)
 c2 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "ckp_tail", 0)
-check("IS_CHANGED changes when head rolls", c1 != c2, "%s vs %s" % (c1, c2))
+c3 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "ckp_tail", 0, 3)
+check("IS_CHANGED unconditional nonce (follow-head + pins)",
+      c1 != c2 and c1 != c3 and str(c1).startswith("chain-")
+      and str(c2).startswith("chain-") and str(c3).startswith("chain-"),
+      "%s vs %s vs %s" % (c1, c2, c3))
 
 # back-compat: positional/legacy paths untouched
 check("legacy fixed-file load still works",
@@ -481,14 +489,18 @@ check("rerun-behind-head warn in info", "RERUN" in i5, i5[-140:])
 jr = open(os.path.join(tmp, "fch.journal")).read()
 check("WARN line journaled", "WARN " in jr, jr[-200:])
 
-# IS_CHANGED: pins always re-execute (nonce); follow-head stays cacheable
+# IS_CHANGED: ALL chain loads re-execute (unconditional nonce). The old
+# follow-head "cacheable" property was the queue-vs-execution race that
+# pinned stale tails (live incident 2026-12-15: beat queued while the
+# previous one rendered -> ComfyUI served the cached Load -> no journal
+# LOAD line, Save logged "no pin record").
 c1 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 1)
 c2 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 1)
 check("pin IS_CHANGED busts cache (nonce)", c1 != c2, "%s vs %s" % (c1, c2))
 c3 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 0)
 c4 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 0)
-check("follow-head IS_CHANGED stable (cacheable)", c3 == c4,
-      "%s vs %s" % (c3, c4))
+check("follow-head IS_CHANGED also busts cache (race fix)",
+      c3 != c4 and str(c3).startswith("chain-"), "%s vs %s" % (c3, c4))
 c5 = mod.H3LoadEndingLatent.IS_CHANGED("x.safetensors", True, "fch", 0, 1)
 check("start_after_clip also busts cache", c5 != c3, "%s vs %s" % (c5, c3))
 
