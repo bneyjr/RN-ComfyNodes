@@ -3,6 +3,7 @@
 Single installable pack: film restoration (FilmRestore), CustomLength,
 MiniMaxH3ReferenceToVideoSocket, LoadImagePathFresh / SaveImageFixedPath,
 plus the FilmNote frontend extension (web/).
+© 2026 Raspberry Productions.
 """
 
 print("Loading RN-ComfyNodes...")

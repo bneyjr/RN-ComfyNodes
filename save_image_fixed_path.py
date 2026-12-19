@@ -18,6 +18,7 @@ stable filename.
 - Missing parent directories are created automatically.
 - If the resolved path lives inside ComfyUI's output folder, the saved image
   also shows up in the UI preview pane (type "output").
+© 2026 Raspberry Productions.
 """
 
 import os

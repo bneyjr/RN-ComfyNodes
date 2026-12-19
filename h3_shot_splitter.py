@@ -48,6 +48,7 @@ info preview and bypass extra branches.
 
 ASCII-clean on purpose (no em-dashes) so chat/clipboard delivery
 cannot mangle the source.
+© 2026 Raspberry Productions.
 """
 
 import math

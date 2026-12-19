@@ -17,6 +17,7 @@ anywhere a frame batch flows (e.g. between a crop node and a save node).
 
 Core logic is ComfyUI-import-free (torch only) so it can be unit tested by
 direct import.
+© 2026 Raspberry Productions.
 """
 
 import math

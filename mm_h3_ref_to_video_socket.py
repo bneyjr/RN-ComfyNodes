@@ -21,6 +21,7 @@ number for the soundtrack wiring).
 Built against ComfyUI 0.47.1: MiniMaxH3ReferenceToVideo.execute and
 MiniMaxH3Tokenizer.tokenize_with_weights verified identical to 0.44.2; the only
 0.47.x delta in nodes_minimax_h3.py is an unrelated ModelMergeMiniMaxH3 node.
+© 2026 Raspberry Productions.
 """
 
 import math

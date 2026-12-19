@@ -18,6 +18,7 @@ Align presets (frame-count grids the target model's VAE actually samples):
     LTX          - LTX-Video: 8k+1  ((n-1) % 8 == 0), minimum 9
     Wan 2.x      - (n-1) % 4 == 0, minimum 5
     HunyuanVideo - (n-1) % 4 == 0, minimum 5
+© 2026 Raspberry Productions.
 """
 
 import re

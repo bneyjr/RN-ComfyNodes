@@ -41,6 +41,7 @@ length tags, IDE field labels) is stripped or rewritten.
 
 ASCII-clean on purpose (no em-dashes) so chat/clipboard delivery cannot
 mangle the source.
+© 2026 Raspberry Productions.
 """
 
 import json

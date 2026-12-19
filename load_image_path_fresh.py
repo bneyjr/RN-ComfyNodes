@@ -17,6 +17,7 @@ serving stale pixels from the output cache. This node:
   from the alpha channel (1.0 = opaque) or a 64x64 zero mask when the file
   has no alpha. Animated files (webp/gif) load all frames like stock.
 - EXIF orientation is respected (ImageOps.exif_transpose).
+© 2026 Raspberry Productions.
 """
 
 import hashlib

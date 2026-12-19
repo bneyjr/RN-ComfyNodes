@@ -55,6 +55,7 @@ Nodes:
 Core logic is ComfyUI-import-free (torch only) so it can be unit tested by
 direct import. ASCII-clean on purpose (no em-dashes) so clipboard/chat
 delivery cannot mangle the source.
+© 2026 Raspberry Productions.
 """
 
 import hashlib
