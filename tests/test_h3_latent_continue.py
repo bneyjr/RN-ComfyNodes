@@ -148,7 +148,8 @@ check("loaded canvas matches", (lmeta["latent_h"], lmeta["latent_w"]) == (48, 84
 check("IS_CHANGED is a fingerprint string",
       mod.H3LoadEndingLatent.IS_CHANGED(os.path.basename(rel)) is not None)
 check("VALIDATE_INPUTS accepts", mod.H3LoadEndingLatent.VALIDATE_INPUTS(os.path.basename(rel)) is True)
-check("VALIDATE_INPUTS rejects unknown", mod.H3LoadEndingLatent.VALIDATE_INPUTS("nope.safetensors") is not True)
+check("VALIDATE_INPUTS defers unknown file to execution (wired-blind fix)",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS("nope.safetensors") is True)
 
 # ----------------------------------------------------------- continuation
 cont = mod.H3ContinueFromLatent()
@@ -242,8 +243,9 @@ check("allow_missing info says fresh run", "fresh run" in einfo)
 check("VALIDATE_INPUTS accepts missing with allow_missing",
       mod.H3LoadEndingLatent.VALIDATE_INPUTS("never_saved.safetensors",
                                               allow_missing=True) is True)
-check("VALIDATE_INPUTS still rejects missing by default",
-      mod.H3LoadEndingLatent.VALIDATE_INPUTS("never_saved.safetensors") is not True)
+check("VALIDATE_INPUTS defers missing by default (wired allow_missing "
+      "is invisible to validation; load() raises the real error)",
+      mod.H3LoadEndingLatent.VALIDATE_INPUTS("never_saved.safetensors") is True)
 try:
     ld2.load("never_saved.safetensors", allow_missing=False)
     check("load without allow_missing raises on missing", False)
@@ -337,9 +339,10 @@ check("fresh run logged in journal (branch root)",
 check("VALIDATE_INPUTS fresh chain allow_missing ok",
       mod.H3LoadEndingLatent.VALIDATE_INPUTS(
           "x.safetensors", True, "brand_new_chain", 0) is True)
-check("VALIDATE_INPUTS fresh chain strict errors",
+check("VALIDATE_INPUTS defers fresh-chain strict (wired allow_missing "
+      "is invisible to validation; load() raises the real error)",
       mod.H3LoadEndingLatent.VALIDATE_INPUTS(
-          "x.safetensors", False, "brand_new_chain", 0) is not True)
+          "x.safetensors", False, "brand_new_chain", 0) is True)
 
 # IS_CHANGED is an UNCONDITIONAL nonce. The old follow-head .head
 # fingerprint was a race: validation happens at QUEUE time, the head

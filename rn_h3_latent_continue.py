@@ -765,36 +765,51 @@ class H3LoadEndingLatent:
         return "chain-%f" % time.time()
 
     @classmethod
-    def VALIDATE_INPUTS(cls, latent_file, allow_missing=False,
+    def VALIDATE_INPUTS(cls, latent_file="", allow_missing=False,
                         chain_name="", start_at=0, start_after_clip=0):
-        if chain_name:
-            chain = os.path.splitext(os.path.basename(chain_name))[0]
-            if start_after_clip > 0:
-                rows = _ensure_lineage(_output_dir(), chain)
-                if not [r for r in rows if r[0] == int(start_after_clip)]:
-                    return ("clip %d is not in the lineage of chain '%s' "
-                            "(%s) - open output/H3_LATENTS/%s.lineage to see "
-                            "the clips" % (start_after_clip, chain,
-                            ("clips 1-%d" % rows[-1][0]) if rows
-                            else "the chain has no saved clips yet", chain))
-                return True
-            if start_at > 0:
-                ck = "%s_%03d.safetensors" % (chain, start_at)
-                if ck not in _list_files():
-                    return ("checkpoint %03d of chain '%s' not found (%s) - "
-                            "open output/H3_LATENTS/%s.journal to see the "
-                            "ids in use" % (start_at, chain, ck, chain))
-                return True
-            if (not os.path.exists(os.path.join(_output_dir(), chain + ".head"))
-                    and not allow_missing):
-                return ("chain '%s' has no head pointer yet (first run?) - "
-                        "turn allow_missing on or save a checkpoint first"
-                        % chain)
+        """Advisory-only validation for anything that can arrive as a wire.
+
+        ComfyUI does NOT pass link-converted inputs to VALIDATE_INPUTS:
+        a widget wired from another node (e.g. an H3ChainControls fan)
+        reaches this call as its DEFAULT, not the linked value. A wired
+        allow_missing=True / chain_name is invisible here, so any
+        missing-file or no-head hard-fail false-400s first-run queues
+        of wired graphs (live incident 2026-12-18: "Unknown latent file"
+        with allow_missing correctly on). Execution resolves links and
+        load() raises the precise errors, so validation DEFERS every
+        existence check and only reports what a literal value can
+        guarantee: an explicit checkpoint/clip pin against a chain name
+        the user typed directly on this node."""
+        try:
+            if isinstance(chain_name, str) and chain_name:
+                chain = os.path.splitext(os.path.basename(chain_name))[0]
+                if isinstance(start_after_clip, int) and start_after_clip > 0:
+                    rows = _ensure_lineage(_output_dir(), chain)
+                    if not [r for r in rows if r[0] == int(start_after_clip)]:
+                        return ("clip %d is not in the lineage of chain '%s' "
+                                "(%s) - open output/H3_LATENTS/%s.lineage to "
+                                "see the clips" % (start_after_clip, chain,
+                                ("clips 1-%d" % rows[-1][0]) if rows
+                                else "the chain has no saved clips yet", chain))
+                    return True
+                if isinstance(start_at, int) and start_at > 0:
+                    ck = "%s_%03d.safetensors" % (chain, start_at)
+                    if ck not in _list_files():
+                        return ("checkpoint %03d of chain '%s' not found "
+                                "(%s) - open output/H3_LATENTS/%s.journal "
+                                "to see the ids in use"
+                                % (start_at, chain, ck, chain))
+                    return True
+                # No head yet: defer to execution - allow_missing may be
+                # wired and invisible. load() raises a precise error when
+                # it is genuinely off, or fresh-runs when it is on.
+            # Bare latent_file missing: defer to execution for the same
+            # reason - load() raises precisely when allow_missing is
+            # genuinely off, or emits the empty-tail marker when it is on.
             return True
-        if latent_file not in _list_files() and not allow_missing:
-            return ("Unknown latent file: %s (saved after the page loaded? "
-                    "F5 and reopen the node)" % latent_file)
-        return True
+        except Exception as e:  # never block the queue from validation side
+            print("[H3LoadEndingLatent] VALIDATE_INPUTS internal skip: %s" % e)
+            return True
 
 
 class H3ContinueFromLatent:

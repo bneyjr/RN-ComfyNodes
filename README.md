@@ -162,6 +162,15 @@ yet (and self-seeds it), `use_tail` on Continue is the on/off switch for
 continuation (muting the Load node instead would prune Continue and starve the
 sampler), and muting the Save node freezes the chain head for one-off renders.
 
+**v1.2.0 — validation is advisory:** ComfyUI does not pass link-converted
+inputs to `VALIDATE_INPUTS` — if the Load node's widgets are wired from another
+node (e.g. a controls fan), validation receives only defaults and cannot see
+`allow_missing`/`chain_name`. Missing-file and missing-head checks therefore
+defer to execution time, where wired values resolve and `load()` raises the
+precise error (or fresh-runs with `allow_missing` on). First-run queues no
+longer false-fail with "Unknown latent file"; explicit `start_at`/
+`start_after_clip` pins still validate at queue time when typed literally.
+
 **Checkpoint chain (partial-rerun support):** with `update_head` on the Save
 node, nothing is ever overwritten - every tail is archived as
 `name_001.safetensors`, `name_002`, ..., a `name.head` pointer file tracks the
