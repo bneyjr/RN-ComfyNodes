@@ -1,5 +1,7 @@
 # RN-ComfyNodes
 
+**by Raspberry Productions**
+
 A growing collection of custom nodes for [ComfyUI](https://github.com/comfyanonymous/ComfyUI),
 built for real production work: 8mm film restoration, AI-video prompt plumbing,
 sequential-clip latent chaining, and pipeline-friendly image I/O.
@@ -227,3 +229,4 @@ a server/verify container.
 
 GPL-3.0 - see [LICENSE](LICENSE). `mm_h3_ref_socket` embeds and modifies code
 from ComfyUI itself (GPL-3.0), and the collection follows suit.
+© 2026 Raspberry Productions.
