@@ -1034,6 +1034,113 @@ class H3ChainControls:
                 slices, update_head, overwrite, start_after_clip)
 
 
+class H3ChainStatus:
+    """Live chain state as text, refreshed at the end of every run.
+
+    The journal, head pointer and lineage live on disk next to the tails
+    (output/H3_LATENTS) - invisible unless you know to look there. This
+    node surfaces them inside the workflow itself: wire H3SaveEndingLatent's
+    `file` output into `saved_file` (recommended - it orders this node
+    right AFTER the save and names the chain automatically), or wire /
+    type `chain_name`. The report returns as a STRING for any text display
+    node (e.g. PreviewAny) and also shows under this node after each run."""
+
+    @classmethod
+    def INPUT_TYPES(cls):
+        return {"required": {
+            "chain_name": ("STRING", {"default": "",
+                "multiline": False, "tooltip": "Chain id to report on. "
+                "Ignored when saved_file is wired - the saved file names "
+                "the chain."}),
+        }, "optional": {
+            "saved_file": ("STRING", {"multiline": False, "tooltip":
+                "Wire H3SaveEndingLatent's `file` output here: this node "
+                "then executes right after the save and reports on the "
+                "chain that was just written, including the new "
+                "checkpoint."}),
+            "tail_lines": ("INT", {"default": 8, "min": 1, "max": 60,
+                "tooltip": "How many journal lines to include."}),
+        }}
+
+    RETURN_TYPES = ("STRING",)
+    RETURN_NAMES = ("report",)
+    FUNCTION = "status"
+    CATEGORY = "latent/H3"
+
+    @classmethod
+    def IS_CHANGED(cls, chain_name="", saved_file="", tail_lines=8):
+        # Chain state lives in files on disk (journal / head / lineage),
+        # not in node inputs - always re-read, same reasoning as the
+        # chain-mode Load's unconditional nonce.
+        return "h3-chain-status-%f" % time.time()
+
+    def status(self, chain_name="", saved_file="", tail_lines=8):
+        chain = (chain_name or "").strip()
+        if saved_file:
+            base = os.path.splitext(os.path.basename(str(saved_file)))[0]
+            if _ckpt_id_of(base + ".safetensors"):
+                base = re.sub(r"_\d{3,}$", "", base)
+            if base:
+                chain = base
+        lines = []
+        if not chain:
+            lines.append("no chain selected - wire H3SaveEndingLatent's "
+                         "`file` output into saved_file (runs after the "
+                         "save, names the chain), or set chain_name.")
+            report = "\n".join(lines)
+            print("[H3ChainStatus] " + report)
+            return {"ui": {"text": lines}, "result": (report,)}
+        tail_lines = max(1, min(60, int(tail_lines or 8)))
+        d = _output_dir()
+        lines.append("chain: %s" % chain)
+        head = ""
+        try:
+            with open(os.path.join(d, chain + ".head")) as f:
+                head = f.read().strip()
+        except OSError:
+            pass
+        lines.append("head: %s" % (head or "(none yet - the first "
+                                       "checkpoint save rolls it)"))
+        nxt = _next_checkpoint(d, chain)
+        parts = []
+        if nxt > 1:
+            parts.append("%d checkpoints (next save -> %s_%03d)"
+                         % (nxt - 1, chain, nxt))
+        if os.path.exists(os.path.join(d, chain + ".safetensors")):
+            parts.append("archive-mode base file present")
+        lines.append("tails on disk: %s" % ("; ".join(parts) or "none yet"))
+        rows = _lineage_rows(d, chain)
+        if rows:
+            lines.append("lineage (current branch):")
+            for ordinal, ckpt, pinned, ts in rows[-8:]:
+                pin = ("fresh" if pinned == 0 else
+                       "pinned from %03d" % pinned if pinned > 0 else
+                       "pin unknown")
+                lines.append("  clip %d -> checkpoint %03d (%s) %s"
+                             % (ordinal, ckpt, pin, ts))
+        else:
+            lines.append("lineage: (none - checkpoint-mode saves write it)")
+        jlines = []
+        try:
+            with open(os.path.join(d, chain + ".journal")) as f:
+                jlines = [ln.rstrip("\n") for ln in f if ln.strip()]
+        except OSError:
+            pass
+        if jlines:
+            shown = jlines[-tail_lines:]
+            lines.append("journal (last %d of %d):"
+                         % (len(shown), len(jlines)))
+            lines.extend("  " + ln for ln in shown)
+        else:
+            lines.append("journal: (none - checkpoint-mode saves append here)")
+        lines.append("rerun a failed clip: set start_at to the checkpoint "
+                     "it started from, queue it alone, then back to 0.")
+        report = "\n".join(lines)
+        print("[H3ChainStatus] chain=%s head=%s checkpoints=%d"
+              % (chain, head or "-", max(0, nxt - 1)))
+        return {"ui": {"text": lines}, "result": (report,)}
+
+
 NODE_CLASS_MAPPINGS = {
     "H3ChainControls": H3ChainControls,
     "H3ExtractEndingLatent": H3ExtractEndingLatent,
@@ -1041,6 +1148,7 @@ NODE_CLASS_MAPPINGS = {
     "H3LoadEndingLatent": H3LoadEndingLatent,
     "H3ContinueFromLatent": H3ContinueFromLatent,
     "H3TrimClipHead": H3TrimClipHead,
+    "H3ChainStatus": H3ChainStatus,
 }
 
 NODE_DISPLAY_NAME_MAPPINGS = {
@@ -1049,6 +1157,7 @@ NODE_DISPLAY_NAME_MAPPINGS = {
     "H3LoadEndingLatent": "H3 Load Ending Latent",
     "H3ContinueFromLatent": "H3 Continue From Latent",
     "H3TrimClipHead": "H3 Trim Clip Head",
+    "H3ChainStatus": "H3 Chain Status",
 }
 
 # Cross-check the grid against the running ComfyUI build when available.

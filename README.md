@@ -152,6 +152,12 @@ clip B: H3LoadEndingLatent -> H3ContinueFromLatent -> sampler -> ... -> H3TrimCl
 - **Trim** drops the replayed head frames (and matching audio samples) from
   the saved output, so clip B starts where clip A ended with no duplicated
   frames.
+- **Status** (`H3ChainStatus`) prints live chain state as text after every
+  run — head pointer, checkpoint count, the current lineage branch (which
+  clip continued from which checkpoint, i.e. your rerun map), and the
+  journal tail. Wire the Save node's `file` output into its `saved_file`
+  input so it executes right after each save and names the chain
+  automatically; its STRING output feeds any text display node.
 
 **Recommended setting: 3 slices (9 pinned frames).** Measured on a live rig
 against a 0.80 normal-motion SSIM baseline: 3-slice seam 0.75 (indistinguishable

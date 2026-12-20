@@ -1,7 +1,7 @@
 [project]
 name = "rn-comfynodes"
 description = "Custom nodes for ComfyUI: 8mm/Super-8 film restoration pack, CustomLength length-tag parser, MiniMax H3 reference-to-video prompt-socket clone, and fixed-path image I/O"
-version = "1.2.0"
+version = "1.3.0"
 license = { file = "LICENSE" }
 dependencies = []
 

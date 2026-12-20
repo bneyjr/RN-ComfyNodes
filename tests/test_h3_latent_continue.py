@@ -387,9 +387,10 @@ check("panel widget order append-only (saved workflows bind positionally)",
       str(list(mod.H3ChainControls.INPUT_TYPES()["required"])))
 
 # ------------------------------------------------------------- registration
-check("6 nodes registered", set(mod.NODE_CLASS_MAPPINGS) == {
+check("7 nodes registered", set(mod.NODE_CLASS_MAPPINGS) == {
     "H3ExtractEndingLatent", "H3SaveEndingLatent", "H3LoadEndingLatent",
-    "H3ContinueFromLatent", "H3TrimClipHead", "H3ChainControls"},
+    "H3ContinueFromLatent", "H3TrimClipHead", "H3ChainControls",
+    "H3ChainStatus"},
       str(mod.NODE_CLASS_MAPPINGS))
 check("Save is an OUTPUT_NODE (execution not pruned)",
       mod.H3SaveEndingLatent.OUTPUT_NODE is True)
@@ -523,6 +524,46 @@ check("Continue warns on use_tail off + real tail",
       "WARNING" in cinfo_off, cinfo_off[:90])
 _, _, cinfo_on = cont.apply(freshB, loaded, True, use_tail=True)
 check("no warning when use_tail on", "WARNING" not in cinfo_on, cinfo_on[:60])
+
+# ------------------------------------------------------------- chain status
+st = mod.H3ChainStatus()
+svs = mod.H3SaveEndingLatent()
+svs.save(tail, "stchain", update_head=True)
+svs.save(tail3, "stchain", update_head=True)
+res_st = st.status(saved_file="H3_LATENTS/stchain_002.safetensors")
+rep = res_st["result"][0]
+check("status parses chain from saved_file", "chain: stchain" in rep, rep[:60])
+check("status shows rolled head",
+      "head: stchain_002.safetensors" in rep, rep[:120])
+check("status counts checkpoints",
+      "2 checkpoints (next save -> stchain_003)" in rep, rep[:200])
+check("status shows lineage rows",
+      "clip 1 -> checkpoint 001 (fresh)" in rep
+      and "clip 2 -> checkpoint 002" in rep, rep[:300])
+check("status shows journal tail",
+      "journal (last 2 of 2)" in rep and "SAVE checkpoint 002" in rep,
+      rep[:400])
+check("status ui.text matches report",
+      "\n".join(res_st["ui"]["text"]) == rep, "ui/result mismatch")
+check("status with no selection guides the user",
+      "no chain selected" in st.status()["result"][0], "")
+check("status via chain_name only",
+      "chain: stchain" in st.status(chain_name="stchain")["result"][0], "")
+rep1 = st.status(chain_name="stchain", tail_lines=1)["result"][0]
+check("status tail_lines narrows journal",
+      "journal (last 1 of 2)" in rep1, rep1[:400])
+s1 = mod.H3ChainStatus.IS_CHANGED("stchain")
+s2 = mod.H3ChainStatus.IS_CHANGED("stchain")
+check("status IS_CHANGED unconditional nonce",
+      s1 != s2 and str(s1).startswith("h3-chain-status-"), "%s vs %s" % (s1, s2))
+svs.save(tail, "starch")  # archive-mode base file, no head/lineage
+repa = st.status(chain_name="starch")["result"][0]
+check("status flags archive-mode base file",
+      "archive-mode base file present" in repa
+      and "(none yet" in repa, repa[:200])
+repn = st.status(chain_name="no_such_chain_xyz")["result"][0]
+check("status on unknown chain does not crash",
+      "tails on disk: none yet" in repn and "journal: (none" in repn, repn[:200])
 
 shutil.rmtree(tmp, ignore_errors=True)
 print()
