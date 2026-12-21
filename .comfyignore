@@ -1,2 +1,3 @@
 # development-only files kept out of the registry archive
 tests/
+docs/

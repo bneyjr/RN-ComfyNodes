@@ -129,6 +129,10 @@ library.
 
 ### h3_latent_continuation
 
+**Full documentation** — every node's inputs and outputs, the chain state on
+disk, the rerun system, and two ready-to-run sample workflows:
+[`docs/h3_latent_continuation.md`](docs/h3_latent_continuation.md).
+
 The problem it solves: chaining H3 clips by feeding the last clip's final frame
 back as a reference image makes H3 *reconstruct* that image - composition,
 pose and identity drift across the join. These nodes instead keep the actual
@@ -193,6 +197,12 @@ follows the allow_missing first-run rule.
 
 A ready-to-run chain workflow (built on the "H3 Minimax Ref (IDE)" graph) is
 at [`workflows/h3_ide_latent_chain.json`](workflows/h3_ide_latent_chain.json).
+Two more, self-contained (no external images, this pack + core only):
+[`workflows/h3_basic_continuation.json`](workflows/h3_basic_continuation.json)
+(the self-chaining one-branch graph - queue it once per clip) and
+[`workflows/h3_checkpoint_branching.json`](workflows/h3_checkpoint_branching.json)
+(the same graph with the partial-rerun flow on the canvas). Both are walked
+through in [`docs/h3_latent_continuation.md`](docs/h3_latent_continuation.md).
 
 Verified on ComfyUI 0.48.2, live production use (78 unit checks + full-rig
 first-run/chained validation).
