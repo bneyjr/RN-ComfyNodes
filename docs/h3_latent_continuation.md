@@ -231,7 +231,11 @@ SAVE lines end with the pin provenance: `(pinned from 00N)`, `(fresh run)`,
 or `(no pin record - appended without truncation)` for a cached Load. The
 provenance is cache-proof: the Load node writes a pin record next to the
 tails and the checkpoint Save consumes it, so even a fully output-cached
-Load records what the run pinned.
+Load records what the run pinned. Since 1.4.1 the handshake also tracks the
+chain switch: when `H3ContinueFromLatent` runs with `use_tail` off it voids
+the pin record to fresh, so a plate-test render that merely *loaded* a
+checkpoint can never journal a false "(pinned from …)" — the Save records
+"(fresh run)" instead.
 
 The `.lineage` file is the **current branch**: rerun rows truncate it.
 Pre-v1.1 chains bootstrap it from the journal on first touch; delete the
@@ -421,10 +425,13 @@ re-render from scratch.
   fix; first-run queues of wired graphs no longer false-fail).
 - **1.4.0** — new node **H3ChainStatus**: live chain state (head, checkpoint
   count, lineage branch, journal tail) as text inside the workflow.
+- **1.4.1** — pin-provenance fix: `use_tail`-off runs void the pin record, so
+  a fresh render that merely loaded a checkpoint journals "(fresh run)"
+  instead of a false "(pinned from NNN)".
 
 ## Tested
 
-- Unit suite: 143 checks (frame-grid math incl. source alignment,
+- Unit suite: 150 checks (frame-grid math incl. source alignment,
   save/load roundtrip bit-exactness, mask enforcement, checkpoint chain,
   branch lineage, controls passthrough) —
   `python tests/test_h3_latent_continue.py`.

@@ -204,7 +204,18 @@ Two more, self-contained (no external images, this pack + core only):
 (the same graph with the partial-rerun flow on the canvas). Both are walked
 through in [`docs/h3_latent_continuation.md`](docs/h3_latent_continuation.md).
 
-Verified on ComfyUI 0.48.2, live production use (78 unit checks + full-rig
+**1.4.1** - pin-provenance fix for `use_tail`-off runs. A chain-mode Load
+always executes and writes a pin record naming the checkpoint it read, but a
+render with `use_tail` off pins nothing - the checkpoint Save consumed that
+record anyway and journaled a false "(pinned from NNN)" for what was actually
+a fresh render. `H3ContinueFromLatent` now voids the pin record whenever it
+runs with `use_tail` off (noted in its `info` string), so the journal and
+lineage report "(fresh run)" / `pinned_from = 0`. Typical case: an experiment
+or plate-test render through a chain-enabled graph. If you hit the old
+failure, the journal line was a lie about pinning - the render itself was
+correct.
+
+Verified on ComfyUI 0.48.2, live production use (150 unit checks + full-rig
 first-run/chained validation).
 
 ### h3_ide_to_ltx

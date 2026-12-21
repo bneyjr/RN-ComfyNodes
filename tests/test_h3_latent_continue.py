@@ -525,6 +525,42 @@ check("Continue warns on use_tail off + real tail",
 _, _, cinfo_on = cont.apply(freshB, loaded, True, use_tail=True)
 check("no warning when use_tail on", "WARNING" not in cinfo_on, cinfo_on[:60])
 
+# v1.4.1 provenance guard: a follow-head Load writes a pin record naming
+# its checkpoint, but a use_tail-off render pins NOTHING - Continue must
+# void the record to fresh so the checkpoint Save journals "(fresh run)"
+# instead of a false "(pinned from NNN)". (Live case: a use-tail-off
+# plate test on a production chain journaled "pinned from" the tail it
+# had merely loaded and ignored.)
+l6, _ = ldf.load("x.safetensors", allow_missing=True, chain_name="fch",
+                 start_at=0)
+check("follow-head load wrote a pin record",
+      os.path.exists(os.path.join(tmp, "fch.pin")))
+_, _, voidinfo = cont.apply(freshB, l6, True, use_tail=False)
+pin = json.load(open(os.path.join(tmp, "fch.pin")))
+check("Continue voids the pin record to fresh",
+      pin.get("mode") == "fresh" and int(pin.get("checkpoint", -1)) == 0,
+      str(pin))
+check("void surfaced in Continue info",
+      "Pin record voided" in voidinfo, voidinfo[:120])
+svf.save(tail, "fch", update_head=True)
+jr = open(os.path.join(tmp, "fch.journal")).read()
+check("use-tail-off save journals (fresh run)",
+      "(fresh run)" in jr.splitlines()[-1]
+      and "(pinned from" not in jr.splitlines()[-1], jr.splitlines()[-1][-80:])
+rows = mod._lineage_rows(tmp, "fch")
+check("use-tail-off lineage row pinned_from=0",
+      rows[-1][2] == 0, str(rows))
+check("voided pin record consumed after save",
+      not os.path.exists(os.path.join(tmp, "fch.pin")))
+# and the normal path is untouched: load + use_tail on still journals the pin
+l7, _ = ldf.load("x.safetensors", allow_missing=True, chain_name="fch",
+                 start_at=0)
+cont.apply(freshB, l7, True, use_tail=True)
+svf.save(tail, "fch", update_head=True)
+jr = open(os.path.join(tmp, "fch.journal")).read()
+check("use_tail on still journals the true pin",
+      "(pinned from 0" in jr.splitlines()[-1], jr.splitlines()[-1][-80:])
+
 # ------------------------------------------------------------- chain status
 st = mod.H3ChainStatus()
 svs = mod.H3SaveEndingLatent()

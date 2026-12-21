@@ -863,6 +863,27 @@ class H3ContinueFromLatent:
                 info = ("WARNING: use_tail is OFF but a real tail is wired "
                         "- rendering FRESH anyway. If this clip should "
                         "continue the chain, flip use_tail on. trim 0")
+                # Provenance guard (v1.4.1): this run's Load loaded a chain
+                # checkpoint and wrote a pin record naming it, but this
+                # render pinned NOTHING. Void the record to fresh so the
+                # downstream checkpoint Save journals "(fresh run)" instead
+                # of a false "(pinned from NNN)" - the tail was loaded but
+                # never used. (Live case: a use-tail-off plate test chained
+                # on a production chain and its Save claimed to pin the
+                # checkpoint the Load had merely read.)
+                chain = tmeta.get("chain")
+                if chain:
+                    try:
+                        _write_pin_record(_output_dir(), chain, "fresh", 0, 0,
+                                          time.strftime("%Y-%m-%dT%H:%M:%S"))
+                        info += (" Pin record voided for chain '%s' (a "
+                                 "checkpoint Save from this run records a "
+                                 "fresh run)." % chain)
+                        print("[H3ContinueFromLatent] use_tail is OFF - pin "
+                              "record voided for chain '%s'" % chain)
+                    except Exception as e:  # an aid, never a blocker
+                        print("[H3ContinueFromLatent] pin record void "
+                              "failed: %s" % e)
             print("[H3ContinueFromLatent] " + info)
             return (latent, 0, info)
         if tmeta.get("empty"):
