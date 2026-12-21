@@ -19,10 +19,16 @@ import tempfile
 
 import torch
 
-_NODE = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                     "..", "rn_h3_latent_continue.py")
+_NODE = None
+for _cand in ("rn_h3_latent_continue.py", "nodes.py"):
+    _p = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                      "..", _cand)
+    if os.path.exists(_p):  # RN-ComfyNames vs the standalone twin (nodes.py)
+        _NODE = os.path.normpath(_p)
+        break
+assert _NODE, "module not found next to tests/"
 spec = importlib.util.spec_from_file_location("rn_h3_latent_continue",
-                                              os.path.normpath(_NODE))
+                                              _NODE)
 mod = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(mod)
 
